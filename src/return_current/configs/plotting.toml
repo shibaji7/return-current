@@ -1,0 +1,33 @@
+# Figure-generation settings for the return-current figures.
+# Physical sizes and fonts live in style.toml.
+[plotting]
+output_dir = "outputs/return_current"
+# E(z) figures are internal diagnostics only (David, 2026-07-08: the depth
+# integral of E has no physical meaning; the paper uses J only).
+diagnostics_subdir = "diagnostics"
+default_periods = [300.0, 3600.0]
+default_zmax_m = 300000.0
+depth_points = 8000
+# |J| / phase profiles start this far below the surface (m).
+surface_epsilon_m = 0.001
+
+[plotting.figure]
+profile_width = "double"
+profile_height_mm = 105.0
+helical_width = "double"
+helical_height_mm = 88.0
+helical_samples = 24
+helical_arrow_shaft_pt = 0.7
+helical_arrow_head_length_frac = 0.22
+helical_arrow_head_width_frac = 0.16
+
+[plotting.filenames]
+# Stems: each figure is written as .png (300 dpi) and .pdf (vector).
+abs_phase = "abs_phase_{tag}"
+cumulative_j = "cumulative_J_re_im_{tag}"
+helical_j = "helical_J_3d_{tag}"
+cumulative_e = "cumulative_E_re_im_{tag}"
+helical_e = "helical_E_3d_{tag}"
+convergence = "capture_convergence"
+capture_summary = "capture_summary_{tag}.csv"
+captions = "figure_captions.md"

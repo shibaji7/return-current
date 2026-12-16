@@ -1,0 +1,70 @@
+# Journal figure style shared by return_current and electrojet_cim.
+#
+# Figures are drawn at their final printed size, so what you see at 100 % zoom
+# on an A4 page is what the journal prints. Widths follow the common two-column
+# journal grid (e.g. GJI / OUP: 84 mm single, 174 mm double column; A4 text
+# width is ~160-174 mm). Never rescale a saved figure in LaTeX; pick the width
+# here instead.
+
+[style.figure]
+single_column_mm = 84.0
+onehalf_column_mm = 129.0
+double_column_mm = 174.0
+# Height of the A4 type area, the tallest a single figure may be.
+max_height_mm = 234.0
+
+[style.fonts]
+# First family that is installed wins. Liberation Sans / Nimbus Sans are
+# metric-compatible stand-ins for Arial / Helvetica on Linux.
+family = ["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"]
+base_pt = 8.0
+label_pt = 8.0
+tick_pt = 7.0
+legend_pt = 7.0
+annotation_pt = 7.0
+panel_label_pt = 9.0
+# Nothing in a saved figure may be smaller than this (checked in the tests).
+min_pt = 6.5
+
+[style.lines]
+data_pt = 1.2
+reference_pt = 0.6
+axes_pt = 0.6
+grid_pt = 0.4
+tick_major_len_pt = 3.0
+tick_minor_len_pt = 1.6
+
+[style.output]
+png_dpi = 300
+formats = ["png", "pdf"]
+
+# Categorical colours for the three earth-model cases. Validated (OKLab
+# colour-vision-deficiency separation >= 8 for every pair, >= 3:1 contrast on
+# white) and paired with distinct line styles so they also survive greyscale
+# print. Colour follows the case, never its position in a list.
+[style.cases.A]
+color = "#1F5FA8"
+linestyle = "solid"
+
+[style.cases.B]
+color = "#D0582F"
+linestyle = "dashed"
+
+[style.cases.C]
+color = "#0F8A6E"
+linestyle = "dashdot"
+
+[style.palette]
+ink = "#1A1A1A"
+ink_secondary = "#555555"
+reference = "#8A8A8A"
+grid = "#E4E4E4"
+white = "#FFFFFF"
+# SCUBAS identity colours, for non-data accents only (golden yellow fails
+# contrast on white, so it is never used for a data line).
+deep_blue = "#003366"
+golden_yellow = "#FFCC00"
+light_grey = "#F0F0F0"
+# Back-compat aliases used by older plotting code.
+accent_grey = "#8A8A8A"
+accent_red = "#D0582F"

@@ -1,0 +1,59 @@
+.DEFAULT_GOAL := help
+
+PYTHON ?= python
+ENV    ?= retcur
+export MPLBACKEND = Agg
+
+.PHONY: help env env-lock install test coverage verify figures figures-all electrojet-figures fem-figures docs-figures proof clean clean-outputs
+
+help: ## Show available make targets
+	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z0-9_.-]+:.*##/ {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+env: ## Create the conda environment (retcur) from environment.yml
+	conda env create -f environment.yml
+
+env-lock: ## Re-export exact versions of the retcur env to environment.lock.yml
+	{ echo "# Exact package versions of the tested '$(ENV)' environment (conda env export --no-builds)."; \
+	  echo "# Recreate with: conda env create -f environment.lock.yml && conda activate $(ENV) && pip install -e . --no-deps"; \
+	  conda env export -n $(ENV) --no-builds | grep -v '^prefix:' | grep -viE '^\s+- return-current(==|$$)' | sed '$${/^  - pip:$$/d}'; } > environment.lock.yml
+
+install: ## Install this package in editable mode into the active env
+	$(PYTHON) -m pip install -e . --no-deps
+
+test: ## Run the test suite
+	$(PYTHON) -m pytest
+
+coverage: ## Run tests with a coverage report
+	$(PYTHON) -m pytest --cov --cov-report=term-missing --cov-report=html
+
+verify: ## Plain-print acceptance checks (no pytest)
+	$(PYTHON) scripts/verify_checks.py
+
+figures: ## Paper-facing figures + tables -> outputs/
+	$(PYTHON) scripts/make_all_figures.py
+
+figures-all: ## Also the E(z) diagnostic figures
+	$(PYTHON) scripts/make_all_figures.py --include-e-diagnostics
+
+electrojet-figures: ## Finite-electrojet figures (PV98 profiles, ground and return current) -> outputs/
+	$(PYTHON) scripts/make_electrojet_figures.py
+
+fem-figures: ## FEM feasibility study (about 1 min): tables and figures -> outputs/fem/
+	$(PYTHON) scripts/fem_feasibility.py
+
+docs-figures: ## Regenerate figures and copy them into docs/figures (tracked)
+	$(PYTHON) scripts/make_all_figures.py --docs
+	$(PYTHON) scripts/make_electrojet_figures.py --docs
+	$(PYTHON) scripts/fem_feasibility.py --docs
+
+proof: ## True-size A4 proof PDFs of the figures (check legibility at 100 % zoom)
+	$(PYTHON) scripts/make_a4_proof.py outputs/return_current/*.png -o outputs/return_current/a4_proof.pdf
+	$(PYTHON) scripts/make_a4_proof.py outputs/electrojet_cim/*.png -o outputs/electrojet_cim/a4_proof.pdf
+	$(PYTHON) scripts/make_a4_proof.py outputs/fem/fem_*.png -o outputs/fem/a4_proof.pdf
+
+clean: ## Remove caches and build/coverage artefacts (keeps outputs/)
+	rm -rf .pytest_cache .ruff_cache .mypy_cache .coverage .coverage.* coverage.xml htmlcov build dist src/*.egg-info
+	find . -path ./private -prune -o -type d -name '__pycache__' -prune -exec rm -rf {} +
+
+clean-outputs: ## Delete generated figures and tables in outputs/
+	rm -rf outputs/

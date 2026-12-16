@@ -1,0 +1,60 @@
+"""Finite-element induction models for the return-current study.
+
+The modules are:
+
+- ``reference``: analytic references, written independently of the FEM
+  code. They are the layered C-response recursion, the exact wavenumber
+  integrals for a line current over a layered earth, the complex-image
+  method (CIM), and the depth-integrated return current.
+- ``fem1d``: P1/P2 finite elements for the 1-D TE equation
+  ``-E'' + (k^2 + i w mu0 sigma) E = 0``. It applies a Neumann source at
+  the surface and an exact Robin condition at the bottom.
+- ``fem2d``: Q1 finite elements for 2-D E-polarization (``E_x(y, z)``),
+  driven by a line current in the air. It covers layered earths and an
+  ocean-continent coast.
+
+Conventions: ``exp(+i w t)``; z positive down; quasi-static; mu = mu0.
+The source current flows along +x at height h above y = y0.
+See ``docs/05_fem_feasibility.md``.
+"""
+
+from .fem1d import FEM1DSolution, layered_mesh, observed_orders, refine, solve_te1d
+from .fem2d import CoastModel, FEM2DSolution, LayeredModel, MeshSpec, build_mesh, solve_line_current
+from .reference import (
+    MU0,
+    LayeredEarth,
+    LineSource,
+    c_response,
+    cim_surface_fields,
+    image_depth,
+    line_source_surface_fields,
+    pv98_earth,
+    return_fraction,
+    sheet_current,
+    total_earth_current,
+)
+
+__all__ = [
+    "MU0",
+    "CoastModel",
+    "FEM1DSolution",
+    "FEM2DSolution",
+    "LayeredEarth",
+    "LayeredModel",
+    "LineSource",
+    "MeshSpec",
+    "build_mesh",
+    "c_response",
+    "cim_surface_fields",
+    "image_depth",
+    "layered_mesh",
+    "line_source_surface_fields",
+    "observed_orders",
+    "pv98_earth",
+    "refine",
+    "return_fraction",
+    "sheet_current",
+    "solve_line_current",
+    "solve_te1d",
+    "total_earth_current",
+]

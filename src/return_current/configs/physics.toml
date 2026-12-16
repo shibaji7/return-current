@@ -1,0 +1,4 @@
+# Fundamental constants used by the return-current model.
+[physics]
+# Magnetic permeability of free space, H/m.
+mu0 = 1.2566370614359173e-6

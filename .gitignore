@@ -1,0 +1,66 @@
+# ---------------------------------------------------------------------------
+# Project-specific: never commit these
+# ---------------------------------------------------------------------------
+# Private material: meeting notes, handoff specs, prototype code, and the
+# copyrighted papers we work from. Everything under private/ stays local.
+private/
+# Throwaway work: experiments, one-off scripts, intermediate data.
+scratch/
+# Generated figures and tables (regenerate with `make figures`).
+outputs/
+# Local agent / editor settings.
+.claude/
+.vscode/
+.idea/
+# Stray copies of external documents dropped at the top level.
+/*.pdf
+/*.docx
+
+# ---------------------------------------------------------------------------
+# Python (adapted from github/gitignore Python.gitignore)
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+*.egg
+MANIFEST
+
+# Test / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# Type checkers / linters
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments
+.env
+.venv/
+env/
+venv/
+.conda/
+
+# OS / editor droppings
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

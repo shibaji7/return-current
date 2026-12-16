@@ -1,0 +1,24 @@
+# Named earth-model cases used throughout the figures and tests.
+# A and B: Chakraborty & Boteler (draft), Section 3 / Fig. 1 / Table 1.
+# C (uniform): rho = 100 ohm-m is our own illustrative choice; the total-current
+# invariance does not depend on it. Confirm with David before final captions.
+[cases.A]
+name = "A"
+label = "Conductive over resistive"
+rho1 = 10.0
+rho2 = 3000.0
+d = 10000.0
+
+[cases.B]
+name = "B"
+label = "Resistive over conductive"
+rho1 = 3000.0
+rho2 = 10.0
+d = 100000.0
+
+[cases.C]
+name = "C"
+label = "Uniform conductivity"
+rho1 = 100.0
+rho2 = 100.0
+d = 10000.0
