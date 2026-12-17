@@ -45,12 +45,14 @@ from different depths add up to exactly $H_0$.
    large horizontal loops).
 4. [**Literature notes**](04_literature.md): what each reference
    contributes.
-5. [**Finite-element feasibility (1-D and 2-D)**](05_fem_feasibility.md):
+5. [**Finite-element feasibility (1-D, 2-D and 2.5-D)**](05_fem_feasibility.md):
    FEM reproduces the exact layered-earth results to 0.1-0.3 %. For an
    infinite electrojet the earth returns all of the current, centred at depth
    Re $p$ but spread laterally with a $1/y^2$ tail. At an ocean-continent
    coast the ocean captures 19-89 % of the return current, depending on
-   where the electrojet is.
+   where the electrojet is. A 2.5-D version (one 2-D solve per wavenumber
+   along the electrojet) reproduces the finite-electrojet map of §3.5 to
+   0.35 %.
 
 ## Decisions so far
 

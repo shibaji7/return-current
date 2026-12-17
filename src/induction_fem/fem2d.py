@@ -331,14 +331,17 @@ def _few_blas_threads(n: int = 4):
         lib.openblas_set_num_threads(old)
 
 
-def assemble(y: np.ndarray, z: np.ndarray, sigma: np.ndarray, omega: float) -> sp.csr_matrix:
-    """Global Q1 matrix of  int grad v . grad E + i w mu0 int sigma v E  (all nodes)."""
+def assemble(y: np.ndarray, z: np.ndarray, sigma: np.ndarray, omega: float, k2: float = 0.0) -> sp.csr_matrix:
+    """Global Q1 matrix of  int grad v . grad E + int (k2 + i w mu0 sigma) v E  (all nodes).
+
+    ``k2`` is the squared wavenumber along the invariant direction: 0 for a
+    2-D problem, k_y^2 for one Fourier component of a 2.5-D problem (fem25d)."""
     ny, nz = y.size, z.size
     hy, hz = np.diff(y), np.diff(z)
     HY, HZ = np.meshgrid(hy, hz, indexing="ij")
     c1 = (HZ / HY).ravel()
     c2 = (HY / HZ).ravel()
-    c3 = (1j * omega * MU0 * sigma * HY * HZ).ravel()
+    c3 = ((k2 + 1j * omega * MU0 * sigma) * HY * HZ).ravel()
     local = c1[:, None, None] * _KM + c2[:, None, None] * _MK + c3[:, None, None] * _MM  # (ne, 4, 4)
     IY, IZ = np.meshgrid(np.arange(ny - 1), np.arange(nz - 1), indexing="ij")
     base = (IY * nz + IZ).ravel()

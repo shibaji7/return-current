@@ -140,6 +140,8 @@ How much of the electrojet current returns beneath it? Take the real part of the
 
 So **at most about 45 % of $I_0$ flows back under a 1000 km electrojet**. It is spread over a few hundred km, because the earth current spreads laterally over about $h$. The rest closes through the end loops. Beyond about 2000 km the curve follows the image sheet, and the net current through the whole plane tends to zero. The image itself is a fictitious current concentrated at depth $h+2p$. It reproduces the surface fields, but not the distribution of the real earth current (grey curve).
 
+The 2.5-D finite-element model of [§5.7](05_fem_feasibility.md#57-the-finite-electrojet-by-25-d-fem) reproduces Figure 3.2 to 0.35 % of the peak (Figure 5.5). It also compares the finite electrojet with an infinite one (Figure 5.8).
+
 ## 3.6 Not yet done
 
 - **Comparison with Boteler & Pirjola (1998, GJI 132, 31-40).** The infinite-line limit is tested against our own image formulas (the $L\to\infty$ limit of the finite code). A comparison with their published numbers needs the paper. **We still need a copy.**

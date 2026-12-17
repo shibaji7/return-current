@@ -12,6 +12,9 @@ The modules are:
 - ``fem2d``: Q1 finite elements for 2-D E-polarization (``E_x(y, z)``),
   driven by a line current in the air. It covers layered earths and an
   ocean-continent coast.
+- ``fem25d``: 2.5-D: the finite U-shaped electrojet of Pirjola & Viljanen
+  (1998) over a layered earth, as one fem2d-type solve per wavenumber along
+  the electrojet. It gives map views of the earth current (PV98 axes).
 
 Conventions: ``exp(+i w t)``; z positive down; quasi-static; mu = mu0.
 The source current flows along +x at height h above y = y0.
@@ -20,6 +23,7 @@ See ``docs/05_fem_feasibility.md``.
 
 from .fem1d import FEM1DSolution, layered_mesh, observed_orders, refine, solve_te1d
 from .fem2d import CoastModel, FEM2DSolution, LayeredModel, MeshSpec, build_mesh, solve_line_current
+from .fem25d import FEM25DMap, u_current_map, u_current_stream_function_hat
 from .reference import (
     MU0,
     LayeredEarth,
@@ -38,6 +42,7 @@ __all__ = [
     "MU0",
     "CoastModel",
     "FEM1DSolution",
+    "FEM25DMap",
     "FEM2DSolution",
     "LayeredEarth",
     "LayeredModel",
@@ -57,4 +62,6 @@ __all__ = [
     "solve_line_current",
     "solve_te1d",
     "total_earth_current",
+    "u_current_map",
+    "u_current_stream_function_hat",
 ]

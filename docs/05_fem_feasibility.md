@@ -19,14 +19,17 @@ analysis (§1–2) and the complex-image method (CIM, §3) already give?
   300 km offshore, over the coast, and 300 km inland. Without the coast, the
   same 4 km strip carries 1–4 % (real parts).
 - In the 2-D geometry, Fukushima's theorem makes field-aligned currents
-  invisible to the earth. A finite U-shaped electrojet is intrinsically 3-D
-  (§5.6).
+  invisible to the earth (§5.6). A finite U-shaped electrojet is 3-D, but
+  over a layered earth it splits into independent 2-D problems, one per
+  wavenumber along the electrojet (2.5-D). With the same FEM code this
+  reproduces the ground-current map of §3.5 (Figure 3.2) to 0.35 % (§5.7).
 
-Code: `src/induction_fem/` (`fem1d.py`, `fem2d.py`, and `reference.py`, the
-independent analytic references). Tests: `tests/test_fem1d.py`,
-`tests/test_fem2d.py` (38 tests, about 3 s). Script:
-`scripts/fem_feasibility.py` (about 1 min; tables in
-`outputs/fem/fem_summary.md`).
+Code: `src/induction_fem/` (`fem1d.py`, `fem2d.py`, `fem25d.py`, and
+`reference.py`, the independent analytic references). Tests:
+`tests/test_fem1d.py`, `tests/test_fem2d.py`, `tests/test_fem25d.py`
+(50 tests, about 10 s). Scripts: `scripts/fem_feasibility.py` (about 1 min;
+tables in `outputs/fem/fem_summary.md`) and
+`scripts/make_fem_electrojet_figures.py` (§5.7, about 25 s).
 
 *Conventions.* As in §1: $e^{+i\omega t}$, $z$ positive down,
 quasi-static, $\mu=\mu_0$. The line current $I$ flows along $+x$ at height
@@ -289,7 +292,9 @@ PV98, dashed). The $B_z$ axis is clipped; the coast spikes reach −4.7 µT.
   extrapolation above already does.
 - **What 2-D cannot do.** It covers only sources and structures invariant
   along $x$: the infinite electrojet over straight coasts, ridges or
-  basins. The real electrojet is finite.
+  basins. The real electrojet is finite. Over a layered earth a finite
+  electrojet costs one 2-D solve per wavenumber along it (2.5-D, §5.7:
+  about 200 solves, 14 s). Over a coast it also needs the TM mode.
 - **Not yet done.** The comparison with Boteler & Pirjola (1998)'s
   published numbers is still missing; as in §3.6, we need the paper. Our
   CIM reference is their formula as we understand it. B-polarization (TM: a
@@ -311,11 +316,14 @@ $x$-directed (electrojet or Hall) current, which is exactly the
 E-polarization problem solved above.
 
 A **finite** electrojet closed by field-aligned currents (PV98's U-current)
-is therefore intrinsically 3-D. For a layered earth the exact 3-D answer is
-already available spectrally, via a 2-D Fourier transform over $(x,y)$, $C(k)$
-and the 1-D TE transfer in depth (§3.3, `electrojet_cim/spectral.py`). A 3-D
-solver is needed only for a finite electrojet over lateral structure such
-as a real coastline. That would need:
+is therefore intrinsically 3-D. Over a layered earth it is nevertheless a
+2.5-D problem, solved with the 2-D FEM in §5.7. The exact answer is also
+available spectrally, via a 2-D Fourier transform over $(x,y)$, $C(k)$ and the
+1-D TE transfer in depth (§3.3, `electrojet_cim/spectral.py`). A straight
+coast parallel to a finite electrojet is still 2.5-D, but needs the coupled
+TE–TM form (§5.7). A 3-D solver is needed only for a finite electrojet over
+lateral structure that is not straight, such as a real coastline. That would
+need:
 
 - Nédélec edge elements, for example FEniCSx/dolfinx, MFEM or custEM, or a
   finite-volume code such as SimPEG or emg3d. Use an existing code; do not
@@ -325,7 +333,131 @@ as a real coastline. That would need:
 - Iterative solvers with preconditioners. Expect $10^6$–$10^7$ unknowns per
   frequency, which is far beyond 2-D cost.
 
-## 5.7 Recommended next steps
+## 5.7 The finite electrojet by 2.5-D FEM
+
+The 2-D FEM above treats an infinite electrojet. The finite U-current of §3
+is 3-D: $I_0$ = 1 MA flows east from $(0,-L/2)$ to $(0,L/2)$ at $h$ = 110 km,
+with $L$ = 1000 km, closed by field-aligned currents. Over a layered earth it
+still reduces to 2-D problems. This section uses PV98's axes, as §3 does:
+$x$ north (across the electrojet), $y$ east (along it), $z$ down.
+
+**Formulation.** By Fukushima's theorem only the divergence-free horizontal
+equivalent current induces anything, and over a layered earth it excites
+only the TE mode. Write $\mathbf E = \nabla\times(F\hat{\mathbf z})$, so that
+$E_x=\partial_yF$ and $E_y=-\partial_xF$. Then
+
+```math
+\nabla^2F - i\omega\mu_0\sigma(z)F = i\omega\mu_0\,\psi(x,y)\,\delta(z+h),
+```
+
+where $\psi$ is the stream function of the equivalent current,
+$\mathbf J=(\partial_y\psi,-\partial_x\psi)$. For the U-current,
+$\psi=-(I_0/2\pi)\,\mathrm{sgn}(x)\,\alpha(x,y)$, where $\alpha$ is the angle
+the electrojet subtends at $(x,y)$. Its Fourier transform along the electrojet
+is
+
+```math
+\hat\psi(x;k_y) = -I_0\,\mathrm{sgn}(x)\,\frac{\sin(k_yL/2)}{k_y}\,e^{-|k_y||x|} .
+```
+
+Each wavenumber $k_y$ then gives a 2-D problem in $(x,z)$:
+
+```math
+\partial_x^2\hat F + \partial_z^2\hat F - \left(k_y^2 + i\omega\mu_0\sigma\right)\hat F = i\omega\mu_0\,\hat\psi(x;k_y)\,\delta(z+h).
+```
+
+This is the 2-D FEM of §5.1 with an extra mass term $k_y^2$ and a source
+spread along the line $z=-h$. At $k_y=0$ only $E_y$ survives, and it is
+exactly the E-polarization field of an infinite line current $I_0L$. The map
+is the Fourier series over $k_y=2\pi m/P$, with period $P$ = 20 480 km along
+the electrojet (the period of the spectral grid in §3). We use 209
+wavenumbers up to $k_y=7/h$, each a 2-D solve with 32 000 unknowns: 14 s in
+total. The closed form of $\hat\psi$ is checked against numerical quadrature
+to $10^{-10}$ (`tests/test_fem25d.py`).
+
+![Ground current from the 2.5-D FEM](figures/fem_ej_ground_current_pattern.png)
+
+**Figure 5.5.** Figure 3.2 recomputed with the 2.5-D FEM: induced current
+density at 10 km depth under the PV98 U-current, $T$ = 300 s. (a) Re
+$\mathbf J$, (b) Im $\mathbf J$. The grid, colour levels and arrows are the
+same as in Figure 3.2.
+
+**Validation against the exact map.** Both maps are drawn by the same code
+on the same 60 km grid.
+
+| | Re $\mathbf J$ | Im $\mathbf J$ |
+|---|---|---|
+| Peak, exact / FEM (µA m⁻²) | 9.639 / 9.627 | 19.585 / 19.515 |
+| Largest difference (% of peak) | 0.15 | 0.35 |
+| Grid points in a different colour band | 14 of 1734 | 6 of 1734 |
+| Largest difference in arrow direction | 1.4° | 1.4° |
+
+The two maps cannot be told apart by eye (Figure 5.6).
+
+- **The Re difference is a convention of the exact reference, not an FEM
+  error.** It is almost uniform, at about 0.13 % of the peak. On the
+  doubly periodic spectral grid of §3, the $k=0$ cell of the source has no
+  unique value, because it depends on the direction in which $k\to0$. §3
+  uses $I_0L/2$. With $I_0L$ instead, which matches the FEM's $k_y=0$
+  term, the median difference falls to 0.005 % (refined mesh).
+- **The Im difference is mesh error.** It sits along the electrojet, and
+  one bisection of the mesh reduces it to 0.08 % (90 s).
+
+A box ten times larger changes neither.
+
+![FEM versus exact](figures/fem_ej_map_vs_exact.png)
+
+**Figure 5.6.** (a, d) Exact map (Figure 3.2). (b, e) 2.5-D FEM (Figure 5.5).
+(c, f) $|\mathbf J_{\rm FEM}-\mathbf J_{\rm exact}|$ as a percentage of the
+peak. Top row: Re $\mathbf J$; bottom row: Im $\mathbf J$.
+
+**Infinite versus finite electrojet.** The 2-D FEM of §5.1–5.3 gives the
+infinite-electrojet counterparts of §3.5. Figure 5.7 shows the induced
+current in the vertical plane across an infinite electrojet. Figure 5.8 and
+the table compare its return current with that of the 1000 km electrojet
+(real part of the earth current within $|x|<X$, divided by $I_0$).
+
+| $T$ (s) | Infinite (2-D FEM), within 250 / 500 / 1000 / 3000 km | Finite, $L$ = 1000 km: most negative |
+|---|---|---|
+| 60 | −0.67 / −0.83 / −0.92 / −0.97 | −0.43 at 280 km |
+| 300 | −0.60 / −0.79 / −0.90 / −0.97 | −0.38 at 340 km |
+| 3600 | −0.42 / −0.68 / −0.84 / −0.95 | −0.27 at 560 km |
+
+Under an infinite electrojet the earth eventually returns all of the current
+(§5.3). Under the 1000 km electrojet at most about 40 % returns beneath it;
+the rest closes through the end loops of Figure 5.5. The peak depth-integrated
+current falls from −1.72 to −1.19 A m⁻¹. The imaginary parts nearly coincide:
+the out-of-phase current stays close to the electrojet and barely depends on
+its length.
+
+![Earth current across an infinite electrojet](figures/fem_ej_cross_section.png)
+
+**Figure 5.7.** Infinite electrojet (2-D FEM), PV98, $T$ = 300 s: (a) Re $J$
+and (b) Im $J$ along the electrojet, in the vertical plane across it. Negative
+values flow opposite to the electrojet. The dotted line marks 10 km, the depth
+of Figures 3.2 and 5.5. The dashed line marks Re $p$ = 57 km. The mesh is
+bisected twice for smooth shading.
+
+![Return current: infinite versus finite electrojet](figures/fem_ej_return_current.png)
+
+**Figure 5.8.** (a) Depth-integrated current $K$ across the electrojet,
+$T$ = 300 s: infinite electrojet (2-D FEM; black and grey) and the midpoint of
+the 1000 km electrojet (exact; orange, as Figure 3.3a). (b) Earth current
+within $|x|<X$ divided by $I_0$ (real part), for $T$ = 60, 300 and 3600 s:
+infinite electrojet (2-D FEM; blue) and the 1000 km electrojet (exact; orange,
+same line styles; Figure 3.3b). The FEM agrees with the exact infinite-line
+solution to 0.01 % of the peak in (a) and to $10^{-4}$ in (b).
+
+**Limits.** The scalar equation for $F$ needs a layered earth: the step
+$\sigma\,\nabla\times(F\hat{\mathbf z})=\nabla\times(\sigma F\hat{\mathbf z})$ holds
+only when $\nabla\sigma$ is vertical. Over a coast parallel to the
+electrojet, current crossing the coast builds up charge and the TE and TM
+modes couple. Each wavenumber then needs two unknowns, $E_y$ and $H_y$: the
+standard coupled 2.5-D formulation. That is the natural route to a finite
+electrojet over a straight coast, still at 2-D cost per wavenumber. A curved
+coastline needs 3-D.
+
+## 5.8 Recommended next steps
 
 1. **Decide together** whether the coast result belongs in the paper. It is
    the cleanest new statement FEM offers: complete return, captured
@@ -335,11 +467,14 @@ as a real coastline. That would need:
    adjustment distance of Boteler et al. (2023).
 3. **Add the TM mode** in the same code (unknown $H_x$, weight $\rho$). This
    covers currents across the coast and the classic coast effect on $E_y$.
-4. **Replace the Dirichlet box** by a dipole Robin condition, so the total
+4. **Coupled 2.5-D** (unknowns $E_y$, $H_y$ per wavenumber; §5.7). This
+   gives a *finite* electrojet over a straight coast, which shows how much
+   of its return current the ocean captures, still at 2-D cost.
+5. **Replace the Dirichlet box** by a dipole Robin condition, so the total
    is $-I$ without extrapolation.
-5. **3-D only if needed** (finite electrojet over a real coast), using an
+6. **3-D only if needed** (finite electrojet over a curved coast), using an
    existing Nédélec or finite-volume code validated against the spectral
-   1-D solution of §3.
+   solution of §3 and the 2.5-D FEM.
 
 *References:* Boteler & Pirjola (1998), *GJI* 132, 31–40; Boteler et al.
 (2023), *IJG* 14, 767–791; Fukushima (1976), *Rep. Ionos. Space Res. Japan*

@@ -27,7 +27,7 @@ pythonpath = ["src"]
 addopts = "-ra"
 
 [tool.coverage.run]
-source = ["return_current", "electrojet_cim"]
+source = ["return_current", "electrojet_cim", "induction_fem"]
 branch = true
 
 [tool.coverage.report]

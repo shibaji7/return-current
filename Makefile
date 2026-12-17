@@ -38,13 +38,15 @@ figures-all: ## Also the E(z) diagnostic figures
 electrojet-figures: ## Finite-electrojet figures (PV98 profiles, ground and return current) -> outputs/
 	$(PYTHON) scripts/make_electrojet_figures.py
 
-fem-figures: ## FEM feasibility study (about 1 min): tables and figures -> outputs/fem/
+fem-figures: ## FEM feasibility study and FEM electrojet figures (about 1 min) -> outputs/fem/
 	$(PYTHON) scripts/fem_feasibility.py
+	$(PYTHON) scripts/make_fem_electrojet_figures.py
 
 docs-figures: ## Regenerate figures and copy them into docs/figures (tracked)
 	$(PYTHON) scripts/make_all_figures.py --docs
 	$(PYTHON) scripts/make_electrojet_figures.py --docs
 	$(PYTHON) scripts/fem_feasibility.py --docs
+	$(PYTHON) scripts/make_fem_electrojet_figures.py --docs
 
 proof: ## True-size A4 proof PDFs of the figures (check legibility at 100 % zoom)
 	$(PYTHON) scripts/make_a4_proof.py outputs/return_current/*.png -o outputs/return_current/a4_proof.pdf
