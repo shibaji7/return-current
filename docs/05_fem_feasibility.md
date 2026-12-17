@@ -23,13 +23,22 @@ analysis (§1–2) and the complex-image method (CIM, §3) already give?
   over a layered earth it splits into independent 2-D problems, one per
   wavenumber along the electrojet (2.5-D). With the same FEM code this
   reproduces the ground-current map of §3.5 (Figure 3.2) to 0.35 % (§5.7).
+- Over a **straight coast parallel to a finite electrojet**, current crosses
+  the coast and the TE and TM modes couple. A coupled 2.5-D form, with two
+  unknowns per node, takes about 1 min per case (§5.8). With the 1000 km
+  electrojet 300 km offshore, over the coast or 300 km inland, the ocean
+  carries 98 %, 72 % or 3 % of the return current under it (89 %, 63 % and
+  19 % for an infinite electrojet). Near the electrojet's ends, 0.1–0.2 $I_0$
+  crosses the coastline.
 
-Code: `src/induction_fem/` (`fem1d.py`, `fem2d.py`, `fem25d.py`, and
-`reference.py`, the independent analytic references). Tests:
-`tests/test_fem1d.py`, `tests/test_fem2d.py`, `tests/test_fem25d.py`
-(50 tests, about 10 s). Scripts: `scripts/fem_feasibility.py` (about 1 min;
-tables in `outputs/fem/fem_summary.md`) and
-`scripts/make_fem_electrojet_figures.py` (§5.7, about 25 s).
+Code: `src/induction_fem/` (`fem1d.py`, `fem2d.py`, `fem25d.py`,
+`fem25d_coupled.py`, and `reference.py`, the independent analytic
+references). Tests: `tests/test_fem1d.py`, `tests/test_fem2d.py`,
+`tests/test_fem25d.py`, `tests/test_fem25d_coupled.py` (58 tests, about
+20 s). Scripts: `scripts/fem_feasibility.py` (about 1 min; tables in
+`outputs/fem/fem_summary.md`), `scripts/make_fem_electrojet_figures.py`
+(§5.7, about 25 s) and `scripts/make_fem_coast_figures.py` (§5.8, about
+5 min).
 
 *Conventions.* As in §1: $e^{+i\omega t}$, $z$ positive down,
 quasi-static, $\mu=\mu_0$. The line current $I$ flows along $+x$ at height
@@ -294,12 +303,14 @@ PV98, dashed). The $B_z$ axis is clipped; the coast spikes reach −4.7 µT.
   along $x$: the infinite electrojet over straight coasts, ridges or
   basins. The real electrojet is finite. Over a layered earth a finite
   electrojet costs one 2-D solve per wavenumber along it (2.5-D, §5.7:
-  about 200 solves, 14 s). Over a coast it also needs the TM mode.
+  about 200 solves, 14 s). Over a coast parallel to it the TE and TM modes
+  couple; the coupled form of §5.8 takes about 1 min.
 - **Not yet done.** The comparison with Boteler & Pirjola (1998)'s
   published numbers is still missing; as in §3.6, we need the paper. Our
-  CIM reference is their formula as we understand it. B-polarization (TM: a
-  current across the coast, with charges on the boundary) is not
-  implemented.
+  CIM reference is their formula as we understand it. There is no
+  stand-alone 2-D TM (B-polarization) solver. An ionospheric source excites no
+  TM mode in 2-D (§5.6); under a finite electrojet TM enters through the
+  coupled form of §5.8.
 
 ## 5.6 Fukushima in 2-D, and the 3-D outlook
 
@@ -321,7 +332,7 @@ is therefore intrinsically 3-D. Over a layered earth it is nevertheless a
 available spectrally, via a 2-D Fourier transform over $(x,y)$, $C(k)$ and the
 1-D TE transfer in depth (§3.3, `electrojet_cim/spectral.py`). A straight
 coast parallel to a finite electrojet is still 2.5-D, but needs the coupled
-TE–TM form (§5.7). A 3-D solver is needed only for a finite electrojet over
+TE–TM form (§5.8). A 3-D solver is needed only for a finite electrojet over
 lateral structure that is not straight, such as a real coastline. That would
 need:
 
@@ -453,31 +464,199 @@ $\sigma\,\nabla\times(F\hat{\mathbf z})=\nabla\times(\sigma F\hat{\mathbf z})$ h
 only when $\nabla\sigma$ is vertical. Over a coast parallel to the
 electrojet, current crossing the coast builds up charge and the TE and TM
 modes couple. Each wavenumber then needs two unknowns, $E_y$ and $H_y$: the
-standard coupled 2.5-D formulation. That is the natural route to a finite
+standard coupled 2.5-D formulation, which §5.8 implements for a finite
 electrojet over a straight coast, still at 2-D cost per wavenumber. A curved
 coastline needs 3-D.
 
-## 5.8 Recommended next steps
+## 5.8 A finite electrojet over a straight coast: coupled 2.5-D
 
-1. **Decide together** whether the coast result belongs in the paper. It is
-   the cleanest new statement FEM offers: complete return, captured
-   preferentially by the ocean, with an edge-current strip at the coast.
+§5.4 put an infinite electrojet over a coast, and §5.7 a finite one over a
+layered earth. This section combines them: the 1000 km U-current of §5.7
+parallel to the coast of §5.4 (0.3 Ω m ocean, 4 km deep, replacing the top of
+the PV98 earth). The coast runs east–west at $x=x_c$ with the ocean to the
+south ($x<x_c$). Three positions are compared: the electrojet 300 km offshore
+($x_c$ = +300 km), over the coastline ($x_c$ = 0) and 300 km inland
+($x_c$ = −300 km). Axes are those of §5.7, and $T$ = 300 s.
+
+**Why the scalar form fails.** Under a finite electrojet the earth current
+has a component across the coast. At the coast $\sigma$ jumps 333-fold, so
+charge builds up on the coastline. That charge drives a galvanic (TM) current,
+and $\mathbf E=\nabla\times(F\hat{\mathbf z})$ cannot represent it. Each
+wavenumber $k_y$ now needs both field components along strike, $E_y$ and
+$H_y$: the standard coupled 2.5-D form of controlled-source EM (Stoyer &
+Greenfield 1976; Unsworth et al. 1993; Mitsuhata 2000; Key & Ovall 2011).
+With $\gamma^2=k_y^2+i\omega\mu_0\sigma$, the other components follow from
+these two,
+
+```math
+E_x=-\frac{i\omega\mu_0\,\partial_zH_y+ik_y\,\partial_xE_y}{\gamma^2},\qquad
+E_z=\frac{i\omega\mu_0\,\partial_xH_y-ik_y\,\partial_zE_y}{\gamma^2},
+```
+
+and the $y$ components of Ampère's and Faraday's laws become
+
+```math
+\nabla\cdot\Big(\frac{\sigma}{\gamma^2}\nabla E_y\Big)-\sigma E_y
++ik_y\Big[\partial_x\Big(\frac{\partial_zH_y}{\gamma^2}\Big)-\partial_z\Big(\frac{\partial_xH_y}{\gamma^2}\Big)\Big]=0,
+```
+
+```math
+\nabla\cdot\Big(\frac{i\omega\mu_0}{\gamma^2}\nabla H_y\Big)-i\omega\mu_0H_y
++ik_y\Big[\partial_z\Big(\frac{\partial_xE_y}{\gamma^2}\Big)-\partial_x\Big(\frac{\partial_zE_y}{\gamma^2}\Big)\Big]
+=-\partial_z\Big(\frac{i\omega\mu_0}{\gamma^2}\,ik_y\hat\psi\,\delta(z+h)\Big).
+```
+
+The source is the equivalent sheet of §5.7, whose northward part
+$ik_y\hat\psi$ drives $H_y$. In the $E_y$ equation its term is multiplied by
+$\sigma$, which is zero in the air. The coupling terms vanish inside any
+uniform region. They act only where $\gamma$ jumps: at the surface, at the
+layer interfaces and at the coast.
+
+**Numerics.**
+
+- *Elements.* Q1 elements on the meshes of §5.1, with $\sigma$ constant in
+  each element. The system is complex symmetric. On a rectangle the coupling
+  integral does not depend on the element's size.
+- *Air.* The air is an exact insulator. There $\mathbf H=-\nabla\Phi$ does not
+  depend on $E_y$, so $E_y$ unknowns live only in the earth and $H_y$
+  unknowns everywhere. This is the exact $\sigma_{\rm air}\to0$ limit; no
+  small air conductivity has to be chosen.
+- *Source.* The sheet makes $H_y$ jump by $-ik_y\hat\psi$ across $z=-h$,
+  which a continuous field cannot do. The load uses the mean of
+  $\partial_z w$ from the elements above and below. That smears the sheet
+  over two element rows centred on $z=-h$, which changes the field in the
+  earth only by $O((k\,\Delta z)^2)$.
+- *Solver.* The unscaled blocks span about ten orders of magnitude, and
+  SuperLU's partial pivoting then more than quintupled the fill. Scaled to a unit
+  diagonal, the system factors with diagonal pivots in 0.2–0.3 s
+  (58 000 unknowns, residual ≤ $1.2\times10^{-15}$).
+- *Cost.* At $k_y=0$ the source excites only $E_y$ (2-D Fukushima, §5.6), so
+  that term is the E-polarization solve of §5.1. With the 209 wavenumbers of
+  §5.7, one coast position takes about 1 min.
+
+Code: `src/induction_fem/fem25d_coupled.py`; tests:
+`tests/test_fem25d_coupled.py`; figures and numbers:
+`scripts/make_fem_coast_figures.py` (about 5 min).
+
+**Validation.**
+
+| Check | Result |
+|---|---|
+| Layered earth: depth-integrated current maps vs the exact solution of §3 ($\lvert x\rvert\le1000$, $\lvert y\rvert\le1500$ km) | $K_{\rm north}$ 0.11 % (Re) and 0.35 % (Im), $K_{\rm east}$ 0.19 % and 0.22 % of the peak |
+| Layered earth: current crossing the midplane within $\lvert x\rvert<X$, $X\le5000$ km | within $8\times10^{-4}\,I_0$ of the exact value* |
+| Coast, $k_y\to0$: $E_y$ at $k_y=10^{-9}$ m⁻¹ vs the 2-D coast of §5.4 | $1.2\times10^{-3}$; $4.6\times10^{-4}$ after one bisection |
+| Coast: normal current $\sigma E_x$ on either side of the coastline (middle ocean row) | equal to 0.8 %; 0.07 % after two bisections |
+| Coast: $J_z$ in the top element row (zero at the surface) | 0.2–0.4 % of $\lvert\mathbf J_h\rvert$ |
+| Along-track period doubled ($P\to2P$) | return lobe and its ocean share change by ≤ $6\times10^{-4}\,I_0$; current crossing the coast by < $10^{-4}\,I_0$ |
+| Mesh bisected once (58 000 → 233 000 unknowns) | return lobe, its ocean share and the current crossing the coast change by ≤ $5\times10^{-4}\,I_0$ |
+
+\* Once the exact reference's $k=0$ cell is $I_0L$, as for the FEM
+(§5.7). With the $I_0L/2$ of §3, the difference grows as
+$X\,I_0L/P^2$ (0.0075 $I_0$ at 3000 km).
+
+The layered check tests the coupling terms themselves. Over a layered earth
+$E_y$ and $H_y$ are both non-zero and couple at the surface and at every
+interface. The coast checks test conservation of charge: the normal current
+stays continuous although $E_x$ jumps 333-fold. The rows that touch the two
+corners of the ocean (the shoreline and the foot of the vertical wall)
+converge more slowly: the field is singular there, like $B_z$ in §5.4.
+
+![Depth-integrated current over a coast](figures/fem_coast25d_maps.png)
+
+**Figure 5.9.** Depth-integrated earth current, Re $\mathbf K$, under the
+1000 km electrojet (orange; circles mark the field-aligned currents),
+$T$ = 300 s, coupled 2.5-D FEM. (a) No coast (PV98). (b–d) Ocean
+(0.3 Ω m, 4 km) south of the white line, with the electrojet (b) 300 km
+offshore, (c) over the coast and (d) 300 km inland. The colour scale is
+shared and clipped at 2.5 A m⁻¹. Arrows show direction only.
+
+**Results.** "Return lobe" $R^-$ is the westward (negative) part of
+Re $K_{\rm east}$ integrated across the midplane $y=0$, divided by $I_0$.
+All budgets stop at $\lvert x\rvert$ = 1000 km. The model is a row of
+electrojets a period $P$ apart, whose net current through the midplane is
+$-I_0L/P$ (−0.049 $I_0$) instead of zero. Nearly all of that sits in the
+far forward current, so within 1000 km the period changes the budgets by less
+than 0.002 $I_0$.
+
+| Electrojet | Return lobe $R^-$ ($I_0$) | Ocean's share of $R^-$ | Same strip, no coast | Infinite electrojet: ocean's share (§5.4) | Current crossing the coast, $y>0$ ($I_0$) | Peak $\lvert$Re $\mathbf K\rvert$ (A m⁻¹) |
+|---|---|---|---|---|---|---|
+| no coast | −0.379 | – | – | – | – | 1.19 |
+| 300 km offshore | −0.462 | **0.98** | 0.05 | 0.89 | −0.209 − 0.019i | 2.29 |
+| over the coast | −0.430 | **0.72** | 0.03 | 0.63 | −0.093 + 0.009i | 6.7 (edge strip; depends on the mesh) |
+| 300 km inland | −0.394 | **0.03** | 0.001 | 0.19 | +0.194 + 0.035i | 1.20 |
+
+- **Under the electrojet, the ocean takes more of the return than for an
+  infinite electrojet.** With the electrojet over the sea it carries 98 %
+  of the return lobe, and the lobe itself grows from −0.38 to −0.46 $I_0$.
+  The return also narrows: the peak $K$ almost doubles (Figure 5.10a).
+  Over the coastline the ocean carries 72 %. A tenth of that flows in the
+  edge strip of §5.4, within 5 km (one ocean skin depth) of the shore, and
+  half within 50 km (Figure 5.10b).
+- **A coast 300 km away barely sees the return.** With the electrojet
+  inland, the ocean carries 3 % of the return lobe, against 19 % for an
+  infinite electrojet. The finite electrojet's return is confined to about
+  ±340 km, whereas the infinite electrojet's $1/x^2$ tail reaches the ocean.
+  Beyond the lobe the earth current flows east, with the electrojet,
+  closing the system. The ocean prefers that current too: it carries
+  52–58 % of the eastward current within 1000 km in all three cases.
+- **Current crosses the coastline.** For an infinite electrojet nothing
+  crosses. Here 0.09–0.21 $I_0$ crosses on each side of the midplane,
+  peaking just beyond the electrojet's ends ($y\approx\pm520$ km;
+  Figure 5.10d). The current enters the ocean at one end of the electrojet
+  and leaves at the other, so the ocean's along-shore current closes through
+  the land. This is the galvanic part that only the coupled form contains.
+- **Ignoring the coupling.** Solving the scalar equation of §5.7 with
+  $\sigma(x,z)$ (inductive only) gets the midplane budget roughly right: an
+  ocean share of 0.75 against 0.72, with the electrojet over the coast. It
+  gets the coast itself wrong. It drives current across the coastline in the
+  ocean that cannot continue on land, and its map differs from the coupled
+  one by up to 2.5 times the peak. Anything at or near the coast needs the
+  coupled form.
+
+![Return current across the midplane and across the coast](figures/fem_coast25d_profiles.png)
+
+**Figure 5.10.** (a–c) Re $K_{\rm east}$ across the midplane of the
+1000 km electrojet ($y$ = 0), $T$ = 300 s, with the coast (black) and without
+it (dashed); the ocean's part is shaded. The dotted line marks the
+coastline. The spikes at the coast are the ocean-edge strip of §5.4. They are
+clipped, and their height depends on the mesh. (d) Re $K_{\rm north}$
+crossing the coastline (positive onto land), along the coast. It is odd in
+$y$, so only the east half is shown; the grey line marks the electrojet's
+east end.
+
+**Limits.** The ocean has a vertical wall and extends to $x\to-\infty$. Only
+real parts and one period are shown. The coast is straight and parallel to
+the electrojet. A coast at an angle to it, or a curved one, needs 3-D.
+
+## 5.9 Recommended next steps
+
+1. **Decide together** whether the coast results belong in the paper. They
+   are the cleanest new statements FEM offers. For an infinite electrojet the
+   return is complete and the ocean captures it preferentially, with an edge
+   strip at the coast (§5.4). For a finite one the ocean captures even more
+   of the return beneath the electrojet, but little of it from 300 km away,
+   and current crosses the coast near the ends (§5.8).
 2. **Realistic coast:** a continental-shelf profile, sediments, and a
    comparison of the ocean-edge current with the transmission-line
-   adjustment distance of Boteler et al. (2023).
-3. **Add the TM mode** in the same code (unknown $H_x$, weight $\rho$). This
-   covers currents across the coast and the classic coast effect on $E_y$.
-4. **Coupled 2.5-D** (unknowns $E_y$, $H_y$ per wavenumber; §5.7). This
-   gives a *finite* electrojet over a straight coast, which shows how much
-   of its return current the ocean captures, still at 2-D cost.
+   adjustment distance of Boteler et al. (2023). The coupled 2.5-D code takes
+   any $\sigma(x,z)$, so this needs only a new conductivity model.
+3. **Seafloor and land electric fields.** The coupled solution holds the full
+   $\mathbf E$, including $E_x$, which jumps 333-fold at the coast. Maps of
+   the seafloor field would connect the return current to submarine-cable
+   voltages; this needs a field-at-depth output in `fem25d_coupled`.
+4. **Other periods and lengths** (60 and 3600 s; $L$ = 500–2000 km), and
+   imaginary parts, for the coast cases.
 5. **Replace the Dirichlet box** by a dipole Robin condition, so the total
    is $-I$ without extrapolation.
-6. **3-D only if needed** (finite electrojet over a curved coast), using an
-   existing Nédélec or finite-volume code validated against the spectral
-   solution of §3 and the 2.5-D FEM.
+6. **3-D only if needed** (finite electrojet over a curved coast, or one at
+   an angle to it), using an existing Nédélec or finite-volume code validated
+   against the spectral solution of §3 and the 2.5-D FEM.
 
 *References:* Boteler & Pirjola (1998), *GJI* 132, 31–40; Boteler et al.
 (2023), *IJG* 14, 767–791; Fukushima (1976), *Rep. Ionos. Space Res. Japan*
-30, 35–40; Pirjola & Viljanen (1998, PV98), *Ann. Geophys.* 16, 1434–1444;
-Thomson & Weaver (1975), *JGR* 80, 123–129; Weidelt (1972), *Z. Geophys.* 38,
-257–289 (C-response).
+30, 35–40; Key & Ovall (2011), *GJI* 186, 137–154; Mitsuhata (2000),
+*Geophysics* 65, 465–475; Pirjola & Viljanen (1998, PV98), *Ann. Geophys.*
+16, 1434–1444; Stoyer & Greenfield (1976), *Geophysics* 41, 519–530;
+Thomson & Weaver (1975), *JGR* 80, 123–129; Unsworth, Travis & Chave (1993),
+*Geophysics* 58, 198–214; Weidelt (1972), *Z. Geophys.* 38, 257–289
+(C-response).

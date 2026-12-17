@@ -18,7 +18,7 @@ equations, figures and results.
 | `src/return_current/` | Two-layer plane-wave model: fields, current density, closed-form totals, figures | yes |
 | `src/return_current/configs/*.toml` | Constants, the Case A/B/C parameters, figure and style settings | yes |
 | `src/electrojet_cim/` | Finite electrojet with field-aligned currents (Pirjola & Viljanen 1998): complex image method and an exact 2-D Fourier layered-earth reference | yes |
-| `src/induction_fem/` | 1-D (P1/P2) and 2-D (Q1, E-polarization) finite elements: layered earths and an ocean-continent coast; 2.5-D finite electrojet over a layered earth; feasibility study in `docs/05` | yes |
+| `src/induction_fem/` | 1-D (P1/P2) and 2-D (Q1, E-polarization) finite elements: layered earths and an ocean-continent coast; 2.5-D finite electrojet over a layered earth, and over a straight coast (coupled TE–TM); feasibility study in `docs/05` | yes |
 | `scripts/` | `make_all_figures.py` (CLI), `make_a4_proof.py`, `verify_checks.py`, electrojet scripts | yes |
 | `tests/` | Acceptance criteria and physics cross-checks (`pytest`) | yes |
 | `docs/` | Shareable Markdown (equations render on GitHub) and figure copies | yes |

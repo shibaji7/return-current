@@ -52,7 +52,9 @@ from different depths add up to exactly $H_0$.
    coast the ocean captures 19-89 % of the return current, depending on
    where the electrojet is. A 2.5-D version (one 2-D solve per wavenumber
    along the electrojet) reproduces the finite-electrojet map of §3.5 to
-   0.35 %.
+   0.35 %. A coupled TE–TM 2.5-D version puts the finite electrojet over the
+   coast: the ocean captures 3-98 % of the return beneath it, and current
+   crosses the coastline near the electrojet's ends.
 
 ## Decisions so far
 

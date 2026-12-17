@@ -53,18 +53,24 @@ def u_current_stream_function_hat(x: np.ndarray, ky: float, I0: complex, L: floa
     return -amp * np.sign(x) * np.exp(-abs(ky) * np.abs(x))
 
 
-def _source_load(x: np.ndarray, nz: int, iz_s: int, ky: float, I0: complex, L: float, omega: float) -> np.ndarray:
-    """b_i = -i w mu0 int psi^(x) phi_i(x, -h) dx (two-point Gauss per element).
-    psi^ jumps at x = 0, which is a node, so it is smooth on every element."""
-    b = np.zeros(x.size, dtype=complex)
+def psi_moments(x: np.ndarray, ky: float, I0: complex, L: float) -> np.ndarray:
+    """int psi^(x; k_y) phi_i(x) dx for the piecewise-linear hat functions on ``x``
+    (two-point Gauss per element). psi^ jumps at x = 0, which must be a node, so
+    it is smooth on every element."""
+    g = np.zeros(x.size, dtype=complex)
     dx = np.diff(x)
-    for g in (-1.0 / np.sqrt(3.0), 1.0 / np.sqrt(3.0)):
-        s = 0.5 * (1.0 + g)
+    for gp in (-1.0 / np.sqrt(3.0), 1.0 / np.sqrt(3.0)):
+        s = 0.5 * (1.0 + gp)
         f = u_current_stream_function_hat(x[:-1] + s * dx, ky, I0, L) * 0.5 * dx
-        b[:-1] += f * (1.0 - s)
-        b[1:] += f * s
+        g[:-1] += f * (1.0 - s)
+        g[1:] += f * s
+    return g
+
+
+def _source_load(x: np.ndarray, nz: int, iz_s: int, ky: float, I0: complex, L: float, omega: float) -> np.ndarray:
+    """b_i = -i w mu0 int psi^(x) phi_i(x, -h) dx on the source row ``iz_s``."""
     full = np.zeros((x.size, nz), dtype=complex)
-    full[:, iz_s] = -1j * omega * MU0 * b
+    full[:, iz_s] = -1j * omega * MU0 * psi_moments(x, ky, I0, L)
     return full.ravel()
 
 
