@@ -111,3 +111,8 @@ Rebuilt from Pirjola & Viljanen (1998) and validated. See
   PV98's case). Deliberately broken images must fail.
 
 Figures: `make electrojet-figures`.
+
+## License
+
+MIT; see [`LICENSE`](LICENSE). The license covers the code and the
+documentation in this repository.
