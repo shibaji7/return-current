@@ -6,10 +6,12 @@ import pytest
 from electrojet_cim.fields import return_current_across_midplane, u_current_solution
 from electrojet_cim.spectral import SpectralGrid
 from induction_fem import CoastModel, LayeredModel, LineSource, MeshSpec, build_mesh, pv98_earth, solve_line_current
+from induction_fem.fem2d import LayeredEarth
 from induction_fem.fem25d_coupled import (
     COUPLING,
     CoupledAssembler,
     element_fields,
+    line_seafloor,
     solve_wavenumber,
     u_current_coupled,
 )
@@ -18,6 +20,38 @@ I0, L, H, T = 1e6, 1000e3, 110e3, 300.0
 PV98_LAYERS = [(100.0, 20e3), (2000.0, 30e3), (50.0, np.inf)]
 COARSE = MeshSpec(R=1e8, h_prof=25e3, n_skin=3.0)
 COAST = MeshSpec(R=1e8, h_prof=25e3)  # 4 elements per skin depth: the ocean has three rows
+SEA = MeshSpec(R=1e8, h_prof=25e3, n_skin=8.0)  # six rows in the ocean, as the sea-floor field needs
+FAST = dict(k_max=5e-5, period=512 * 20e3)  # with the exact solution on SpectralGrid(n=512, dx=20e3)
+SECTIONS = (0.0, 300e3)
+OCEAN_LAYERS = [(0.3, 4e3), (100.0, 16e3), (2000.0, 30e3), (50.0, np.inf)]
+
+
+def _on_map(exact):
+    """The exact solution's grid points every 100 km within |x| <= 800 km, |y| <= 1500 km."""
+    X, Y = exact.on_grid()[:2]
+    ix = np.flatnonzero((np.abs(X[0]) <= 800e3) & (np.round(X[0] / 100e3) == X[0] / 100e3))
+    iy = np.flatnonzero((np.abs(Y[:, 0]) <= 1500e3) & (np.round(Y[:, 0] / 100e3) == Y[:, 0] / 100e3))
+    return X[0, ix], Y[iy, 0], ix, iy
+
+
+def _exact_E(exact, ix, iy):
+    return exact.on_grid()[3][:, iy][:, :, ix].transpose(0, 2, 1)  # (2, n_north, n_east)
+
+
+@pytest.fixture(scope="module")
+def layered():
+    sol = u_current_coupled(LayeredModel(pv98_earth()), T, I0, L, H, spec=COARSE, sections=SECTIONS, **FAST)
+    return sol, u_current_solution(I0 + 0j, L, H, T, PV98_LAYERS, grid=SpectralGrid(n=512, dx=20e3))
+
+
+@pytest.fixture(scope="module")
+def uniform_ocean():
+    """A 4 km ocean everywhere on PV98: its sea floor at 4 km is the top of the solid earth."""
+    model = LayeredModel(LayeredEarth(rho=(0.3, 100.0, 2000.0, 50.0), thickness=(4e3, 16e3, 30e3)))
+    water = lambda x, z: z < 4e3  # noqa: E731
+    sol = u_current_coupled(model, T, I0, L, H, spec=SEA, water=water, **FAST)
+    exact = u_current_solution(I0 + 0j, L, H, T, OCEAN_LAYERS, depth=4e3, grid=SpectralGrid(n=512, dx=20e3))
+    return sol, exact, water
 
 
 def _coast_mesh(coast=0.0, spec=COAST):
@@ -100,12 +134,11 @@ def test_current_leaves_the_surface_horizontally(coast_fields):
     assert np.max(np.abs(sigma[:, j0] * E[2, :, j0])) < 0.01 * np.max(Jh)
 
 
-def test_layered_limit_matches_exact_solution():
+def test_layered_limit_matches_exact_solution(layered):
     """Over a layered earth the coupled form must reproduce the exact 2-D Fourier solution:
     depth-integrated current maps, and the current crossing the electrojet's midplane."""
-    period = 512 * 20e3
-    sol = u_current_coupled(LayeredModel(pv98_earth()), T, I0, L, H, spec=COARSE, k_max=5e-5, period=period)
-    exact = u_current_solution(I0 + 0j, L, H, T, PV98_LAYERS, grid=SpectralGrid(n=512, dx=20e3))
+    sol, exact = layered
+    period = FAST["period"]
     X, Y, K = exact.integrated_current_on_grid()
     ix = np.flatnonzero((np.abs(X[0]) <= 800e3) & (np.round(X[0] / 100e3) == X[0] / 100e3))
     iy = np.flatnonzero((np.abs(Y[:, 0]) <= 1500e3) & (np.round(Y[:, 0] / 100e3) == Y[:, 0] / 100e3))
@@ -119,6 +152,54 @@ def test_layered_limit_matches_exact_solution():
     ref = return_current_across_midplane(exact, W) / I0 - L / (2 * period**2) * 2 * W
     assert np.max(np.abs(sol.current_within(W) - ref)) < 2e-3
     assert sol.info["max_residual"] < 1e-12
+
+
+def test_land_surface_field_matches_exact_solution(layered):
+    """Without water the top of the solid earth is the ground surface. E_north there needs
+    d_z H_y at an element edge: extrapolated from two rows it is good to 0.1 %, while one
+    row (the element-centre value) is 3-4 % out."""
+    sol, exact = layered
+    north, east, ix, iy = _on_map(exact)
+    E_ex, E_fem = _exact_E(exact, ix, iy), sol.seafloor_field(north, east)
+    assert np.all(sol.seafloor_depth == 0.0)
+    for part in (np.real, np.imag):
+        assert np.max(np.abs(part(E_fem) - part(E_ex))) < 0.01 * np.max(np.abs(E_ex))
+
+
+def test_seafloor_field_under_a_uniform_ocean_matches_exact_solution(uniform_ocean):
+    """At the sea floor under 4 km of 0.3 ohm m water. With six element rows in the ocean the
+    field is good to 0.5 % of its peak; three rows (the default mesh) leave Im E_east 1.4 % out."""
+    sol, exact, _ = uniform_ocean
+    north, east, ix, iy = _on_map(exact)
+    E_ex, E_fem = _exact_E(exact, ix, iy), sol.seafloor_field(north, east)
+    assert np.all(sol.seafloor_depth == 4e3)
+    for part in (np.real, np.imag):
+        assert np.max(np.abs(part(E_fem) - part(E_ex))) < 0.01 * np.max(np.abs(E_ex))
+
+
+def test_infinite_line_seafloor_is_the_zero_wavenumber_term(uniform_ocean):
+    """line_seafloor of fem2d's line current I0 L on the same mesh is the k_y = 0 term."""
+    sol, _, water = uniform_ocean
+    line = solve_line_current(sol.model, T, LineSource(h=H, I=I0 * L), mesh=(sol.x, sol.z))
+    xc, E = line_seafloor(line, water=water)
+    np.testing.assert_allclose(xc, sol.xc)
+    np.testing.assert_allclose(E, sol.seafloor_hat[0, 1], rtol=1e-12, atol=0)
+    assert np.all(sol.seafloor_hat[0, 0] == 0.0)
+
+
+def test_sections_integrate_to_the_sheet_current(layered):
+    """int sigma E dz over each column of a section is the K map at that y; on the midplane
+    E_north and E_down vanish (they are odd in y)."""
+    sol, _ = layered
+    hz = np.diff(sol.z)[None, None, :]
+    for y in SECTIONS:
+        E = sol.section(y)
+        K = (sol.sigma[None] * E[:2] * hz).sum(axis=2)
+        Km = sol.sheet_current(sol.xc, [y])[:, :, 0]
+        assert np.max(np.abs(K - Km)) < 1e-12 * np.max(np.abs(Km))
+    assert np.all(sol.section(0.0)[[0, 2]] == 0.0)
+    with pytest.raises(KeyError, match="no section"):
+        sol.section(123e3)
 
 
 def test_te_only_breaks_current_conservation_at_the_coast():

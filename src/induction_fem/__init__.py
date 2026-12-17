@@ -18,7 +18,8 @@ The modules are:
 - ``fem25d_coupled``: the same electrojet over a straight coast parallel to
   it. Current crossing the coast couples TE and TM, so each wavenumber has
   two unknowns, E_y and H_y. It gives depth-integrated currents, the ocean's
-  share and the current crossing the coast.
+  share, the current crossing the coast, the electric field at the sea floor
+  and vertical sections.
 
 Conventions: ``exp(+i w t)``; z positive down; quasi-static; mu = mu0.
 The source current flows along +x at height h above y = y0.

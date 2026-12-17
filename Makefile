@@ -38,10 +38,11 @@ figures-all: ## Also the E(z) diagnostic figures
 electrojet-figures: ## Finite-electrojet figures (PV98 profiles, ground and return current) -> outputs/
 	$(PYTHON) scripts/make_electrojet_figures.py
 
-fem-figures: ## FEM feasibility study, FEM electrojet and coast figures (about 7 min) -> outputs/fem/
+fem-figures: ## FEM feasibility study, FEM electrojet, coast and sea-floor figures (about 12 min) -> outputs/fem/
 	$(PYTHON) scripts/fem_feasibility.py
 	$(PYTHON) scripts/make_fem_electrojet_figures.py
 	$(PYTHON) scripts/make_fem_coast_figures.py
+	$(PYTHON) scripts/make_fem_seafloor_figures.py
 
 docs-figures: ## Regenerate figures and copy them into docs/figures (tracked)
 	$(PYTHON) scripts/make_all_figures.py --docs
@@ -49,6 +50,7 @@ docs-figures: ## Regenerate figures and copy them into docs/figures (tracked)
 	$(PYTHON) scripts/fem_feasibility.py --docs
 	$(PYTHON) scripts/make_fem_electrojet_figures.py --docs
 	$(PYTHON) scripts/make_fem_coast_figures.py --docs
+	$(PYTHON) scripts/make_fem_seafloor_figures.py --docs
 
 proof: ## True-size A4 proof PDFs of the figures (check legibility at 100 % zoom)
 	$(PYTHON) scripts/make_a4_proof.py outputs/return_current/*.png -o outputs/return_current/a4_proof.pdf

@@ -64,6 +64,14 @@ the centre value and the integrals are exact for the discrete field. The map
 along the electrojet is fem25d's Fourier series: K_east is even in y and
 K_north odd.
 
+The electric field at the top of the solid earth (the sea floor under water,
+the ground surface on land), which drives submarine cables: E_y there is
+nodal. E_x is continuous across the sea floor but follows from d_z H_y, which
+an element gives to second order only at its centre; it is extrapolated to the
+sea floor from the two element rows below (the water above is usually too
+thin to hold two rows per skin depth). ``sections`` keeps the whole field E (3, nx-1, nz-1) at chosen
+distances along the electrojet, for vertical sections.
+
 ``te_only=True`` instead solves fem25d's scalar equation with sigma(x, z): the
 purely inductive approximation that ignores the charge at the coast. It does
 not conserve current across the coast and is only for comparison.
@@ -81,7 +89,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
-from .fem2d import _KM, _MK, _MM, MeshSpec, _few_blas_threads, assemble, build_mesh, solve_line_current
+from .fem2d import _KM, _MK, _MM, FEM2DSolution, MeshSpec, _few_blas_threads, assemble, build_mesh, solve_line_current
 from .fem25d import DEFAULT_PERIOD, _source_load, psi_moments
 from .reference import MU0, LineSource
 
@@ -199,6 +207,52 @@ def element_fields(x: np.ndarray, z: np.ndarray, sigma: np.ndarray, omega: float
     return np.where(earth[None], E, 0.0)
 
 
+def seafloor_rows(earth: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """Top element row of the solid earth in each column: its top edge is the
+    sea floor or the ground surface. ``earth`` and ``wet`` are element masks,
+    shape (nx-1, nz-1)."""
+    solid = earth & ~wet
+    if not solid.any(axis=1).all():
+        raise ValueError("every column needs solid earth below the water")
+    return np.argmax(solid, axis=1)
+
+
+def seafloor_fields(x: np.ndarray, z: np.ndarray, sigma: np.ndarray, omega: float, ky: float, Ey: np.ndarray,
+                    Hy: np.ndarray, rows: np.ndarray) -> np.ndarray:
+    """Horizontal E (2, nx-1) [north, east] at the midpoints of the sea-floor
+    edges (``seafloor_rows``). E_east is nodal. E_north needs d_z H_y at the
+    edge: the element difference quotients are second-order values at the
+    centres of the two rows below, extrapolated linearly to the edge (one row
+    only where the second lies in another material)."""
+    i, j = np.arange(x.size - 1), rows
+    zh = 1j * omega * MU0
+    d = np.diff(z)
+
+    def dHdz(jj):
+        return 0.5 * (Hy[i, jj + 1] - Hy[i, jj] + Hy[i + 1, jj + 1] - Hy[i + 1, jj]) / d[jj]
+
+    g1, g2 = dHdz(j), dHdz(j + 1)
+    same = sigma[i, j + 1] == sigma[i, j]
+    g = np.where(same, g1 + (g1 - g2) * d[j] / (d[j] + d[j + 1]), g1)
+    dEdx = (Ey[i + 1, j] - Ey[i, j]) / np.diff(x)
+    En = -(zh * g + 1j * ky * dEdx) / (ky * ky + zh * sigma[i, j])
+    return np.stack([En, 0.5 * (Ey[i, j] + Ey[i + 1, j])])
+
+
+def line_seafloor(line: FEM2DSolution, water=None) -> tuple[np.ndarray, np.ndarray]:
+    """E along the line (V/m) at the top of the solid earth for fem2d's
+    infinite line current, at the element-column centres: (x_c, E). ``water``
+    is ``fn(x, z) -> bool``; by default the ocean of a ``CoastModel``."""
+    x, z = line.y, line.z
+    xc, zc = 0.5 * (x[1:] + x[:-1]), 0.5 * (z[1:] + z[:-1])
+    Xc, Zc = np.meshgrid(xc, zc, indexing="ij")
+    water = water or getattr(line.model, "ocean_mask", None)
+    wet = (np.asarray(water(Xc, Zc), dtype=bool) if water else np.zeros(Xc.shape, dtype=bool)) & (Zc > 0)
+    rows = seafloor_rows(Zc > 0, wet)
+    i = np.arange(xc.size)
+    return xc, 0.5 * (line.E[i, rows] + line.E[i + 1, rows])
+
+
 def solve_wavenumber(x: np.ndarray, z: np.ndarray, sigma: np.ndarray, omega: float, ky: float, I0: complex,
                      L: float, h: float, assembler: CoupledAssembler | None = None) -> tuple[np.ndarray, np.ndarray, float]:
     """Nodal E_y and H_y, shape (nx, nz), for one k_y > 0, and the solver residual."""
@@ -234,6 +288,9 @@ class Coupled25DSolution:
     te_only: bool = False
     n_unknowns: int = 0
     info: dict = field(default_factory=dict)
+    seafloor_hat: np.ndarray | None = None  # (n_k, 2, nx-1): E^ at the top of the solid earth [north, east]
+    seafloor_depth: np.ndarray | None = None  # (nx-1,) its depth in each column
+    E_sections: dict = field(default_factory=dict)  # east position -> E (3, nx-1, nz-1) [north, east, down]
 
     @property
     def xc(self) -> np.ndarray:
@@ -276,6 +333,22 @@ class Coupled25DSolution:
 
         return (at(about + X) - at(about - X)) / self.I0
 
+    def seafloor_field(self, north: np.ndarray, east: np.ndarray) -> np.ndarray:
+        """Horizontal E (V/m) at the top of the solid earth (sea floor or
+        ground surface) on the map grid, shape (2, n_north, n_east) [north, east]."""
+        S = self.seafloor_hat
+        En = self._series(self._at(S[:, 0], north), east, even=False)
+        Ee = self._series(self._at(S[:, 1], north), east, even=True)
+        return np.stack([En.T, Ee.T])
+
+    def section(self, east: float) -> np.ndarray:
+        """E (V/m) in the vertical plane y = ``east``, element centres, shape
+        (3, nx-1, nz-1) [north, east, down]; 0 in the air. J = sigma E."""
+        for y, E in self.E_sections.items():
+            if np.isclose(y, east, rtol=0, atol=1e-6):
+                return E
+        raise KeyError(f"no section at east = {east} m; pass sections=[...] to u_current_coupled")
+
     def coast_current(self, east: np.ndarray) -> np.ndarray:
         """K_north (A/m) crossing the coast, as a function of ``east``: positive
         from the ocean onto land. Zero for an infinite electrojet."""
@@ -296,12 +369,16 @@ def u_current_coupled(
     period: float = DEFAULT_PERIOD,
     regions: dict | None = None,
     te_only: bool = False,
+    water=None,
+    sections=(),
 ) -> Coupled25DSolution:
     """The U-current over ``model`` (``LayeredModel`` or ``CoastModel``), one
     coupled solve per k_y = 2 pi m / period up to ``k_max`` (default 7 / h).
 
     ``regions`` maps names to ``fn(x, z) -> bool`` at element centres; by
-    default the ocean of a ``CoastModel``."""
+    default the ocean of a ``CoastModel``. ``water`` (same form; default the
+    ocean) lies on the solid earth whose top carries the sea-floor field.
+    ``sections`` lists distances along the electrojet (m) at which to keep E."""
     spec = spec or MeshSpec(R=1e8)
     k_max = 7.0 / h if k_max is None else k_max
     omega = 2.0 * np.pi / T
@@ -315,17 +392,30 @@ def u_current_coupled(
     masks = {"all": sigma > 0, **{k: np.asarray(fn(Xc, Zc), dtype=bool) & (sigma > 0) for k, fn in regions.items()}}
     ks = 2.0 * np.pi / period * np.arange(0, int(np.ceil(k_max * period / (2.0 * np.pi))) + 1)
     K_hat = {k: np.zeros((ks.size, 2, xc.size), dtype=complex) for k in masks}
+    water = water or getattr(model, "ocean_mask", None)
+    wet = (np.asarray(water(Xc, Zc), dtype=bool) if water else np.zeros(sigma.shape, dtype=bool)) & (sigma > 0)
+    rows = seafloor_rows(sigma > 0, wet)
+    S_hat = np.zeros((ks.size, 2, xc.size), dtype=complex)
+    sections = [float(y) for y in sections]
+    E_sec = {y: np.zeros((3, *sigma.shape), dtype=complex) for y in sections}
 
-    def reduce(m: int, E: np.ndarray) -> None:
+    def reduce(m: int, E: np.ndarray, S: np.ndarray) -> None:
         for name, mask in masks.items():
             J = np.where(mask[None], sigma[None] * E[:2], 0.0)
             K_hat[name][m] = (J * hz[None]).sum(axis=2)
+        S_hat[m] = S
+        for y, acc in E_sec.items():  # Fourier series: E_east even in y, E_north and E_down odd
+            even = (1.0 if m == 0 else 2.0 * np.cos(ks[m] * y)) / period
+            odd = 0.0 if m == 0 else 2j * np.sin(ks[m] * y) / period
+            acc[1] += even * E[1]
+            acc[[0, 2]] += odd * E[[0, 2]]
 
     t0 = time.perf_counter()
     line = solve_line_current(model, T, LineSource(h=h, I=I0 * L), mesh=(x, z))  # k_y = 0
     E0 = np.zeros((3, *sigma.shape), dtype=complex)
     E0[1] = 0.25 * (line.E[:-1, :-1] + line.E[1:, :-1] + line.E[:-1, 1:] + line.E[1:, 1:])
-    reduce(0, E0)
+    i_col = np.arange(xc.size)
+    reduce(0, E0, np.stack([np.zeros(xc.size, dtype=complex), 0.5 * (line.E[i_col, rows] + line.E[i_col + 1, rows])]))
     iz_s = int(np.flatnonzero(np.isclose(z, -h, rtol=0, atol=1e-6))[0])
     residuals = []
     if te_only:
@@ -344,15 +434,18 @@ def u_current_coupled(
             E = np.zeros((3, *sigma.shape), dtype=complex)
             E[0] = 1j * ky * 0.25 * (F[:-1, :-1] + F[1:, :-1] + F[:-1, 1:] + F[1:, 1:])
             E[1] = -(F[1:, :-1] + F[1:, 1:] - F[:-1, :-1] - F[:-1, 1:]) / (2.0 * hx)
-            reduce(m, E)
+            Fs = F[i_col, rows], F[i_col + 1, rows]
+            reduce(m, E, np.stack([0.5j * ky * (Fs[0] + Fs[1]), -(Fs[1] - Fs[0]) / hx[:, 0]]))
     else:
         asm = CoupledAssembler(x, z, sigma, omega)
         n_unknowns = asm.n
         for m, ky in enumerate(ks[1:], start=1):
             Ey, Hy, res = solve_wavenumber(x, z, sigma, omega, ky, I0, L, h, assembler=asm)
             residuals.append(res)
-            reduce(m, element_fields(x, z, sigma, omega, ky, Ey, Hy))
+            reduce(m, element_fields(x, z, sigma, omega, ky, Ey, Hy),
+                   seafloor_fields(x, z, sigma, omega, ky, Ey, Hy, rows))
     info = {"seconds": time.perf_counter() - t0, "k_max": ks[-1],
             "max_residual": max(residuals) if residuals else 0.0}
     return Coupled25DSolution(model, float(T), I0, float(L), float(h), float(period), x, z, sigma, ks, K_hat,
-                              te_only=te_only, n_unknowns=n_unknowns, info=info)
+                              te_only=te_only, n_unknowns=n_unknowns, info=info, seafloor_hat=S_hat,
+                              seafloor_depth=z[rows], E_sections=E_sec)

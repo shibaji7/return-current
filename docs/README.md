@@ -54,7 +54,9 @@ from different depths add up to exactly $H_0$.
    along the electrojet) reproduces the finite-electrojet map of §3.5 to
    0.35 %. A coupled TE–TM 2.5-D version puts the finite electrojet over the
    coast: the ocean captures 3-98 % of the return beneath it, and current
-   crosses the coastline near the electrojet's ends.
+   crosses the coastline near the electrojet's ends. The same model maps the
+   electric field at the sea floor, which the ocean screens 16-fold, and finds
+   the field across the coast 2.6-2.8 times larger on land near the shore.
 
 ## Decisions so far
 

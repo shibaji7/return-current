@@ -30,15 +30,21 @@ analysis (§1–2) and the complex-image method (CIM, §3) already give?
   carries 98 %, 72 % or 3 % of the return current under it (89 %, 63 % and
   19 % for an infinite electrojet). Near the electrojet's ends, 0.1–0.2 $I_0$
   crosses the coastline.
+- The same model gives the **electric field at the sea floor** (§5.9). The
+  ocean screens it to a sixteenth of the field on land under the
+  electrojet. Where current crosses the coast, the field across the
+  coastline is 2.6–2.8 times larger on land near the shore. An infinite
+  electrojet has no such field and overestimates the sea-floor field along
+  the coast by 1.3–2.3 times.
 
 Code: `src/induction_fem/` (`fem1d.py`, `fem2d.py`, `fem25d.py`,
 `fem25d_coupled.py`, and `reference.py`, the independent analytic
 references). Tests: `tests/test_fem1d.py`, `tests/test_fem2d.py`,
-`tests/test_fem25d.py`, `tests/test_fem25d_coupled.py` (58 tests, about
-20 s). Scripts: `scripts/fem_feasibility.py` (about 1 min; tables in
+`tests/test_fem25d.py`, `tests/test_fem25d_coupled.py` (62 tests, about
+30 s). Scripts: `scripts/fem_feasibility.py` (about 1 min; tables in
 `outputs/fem/fem_summary.md`), `scripts/make_fem_electrojet_figures.py`
-(§5.7, about 25 s) and `scripts/make_fem_coast_figures.py` (§5.8, about
-5 min).
+(§5.7, about 25 s), `scripts/make_fem_coast_figures.py` (§5.8, about
+5 min) and `scripts/make_fem_seafloor_figures.py` (§5.9, about 5 min).
 
 *Conventions.* As in §1: $e^{+i\omega t}$, $z$ positive down,
 quasi-static, $\mu=\mu_0$. The line current $I$ flows along $+x$ at height
@@ -628,7 +634,126 @@ east end.
 real parts and one period are shown. The coast is straight and parallel to
 the electrojet. A coast at an angle to it, or a curved one, needs 3-D.
 
-## 5.9 Recommended next steps
+## 5.9 The electric field at the sea floor and below it
+
+A submarine cable lies on the sea floor and is driven by the horizontal
+electric field there; a land network sees the field at the ground surface.
+This section maps that field, at the top of the solid earth, for the cases of
+§5.8: the sea floor (4 km deep) under the ocean, the ground surface on land.
+It compares the finite electrojet with the infinite one of §5.4 and shows
+vertical sections through the coast. Fields are for $I_0$ = 1 MA and scale
+with it; $T$ = 300 s.
+
+**Numerics.**
+
+- *Field along the coast.* $E_{\rm east}$ is an unknown of the coupled form,
+  so it is read at the sea-floor nodes.
+- *Field across the coast.* $E_{\rm north}$ follows from $\partial_zH_y$
+  (§5.8). An element gives that derivative to second order only at its
+  centre, so it is extrapolated to the sea floor from the two element rows
+  below it. Taken from one row, $E_{\rm north}$ at the land surface is 3–4 %
+  of its peak out; from two, 0.1 %. The rows above, in the ocean, are too few
+  per skin depth to help.
+- *The ocean's resolution.* The 4 km ocean is 0.8 skin depths
+  ($\delta$ = 4.8 km at 300 s). With the three element rows of §5.8, Im
+  $E_{\rm east}$ at the sea floor is 1.4 % of the peak out. These runs use
+  twice the elements per skin depth: six ocean rows, 65 000 unknowns and
+  about 70 s per case.
+- *Sections.* The Fourier sums for $\mathbf E$ at chosen positions along the
+  electrojet are accumulated during the wavenumber loop.
+
+Code: `seafloor_field`, `section` and `line_seafloor` in
+`src/induction_fem/fem25d_coupled.py`; figures and numbers:
+`scripts/make_fem_seafloor_figures.py` (about 5 min).
+
+**Validation.**
+
+| Check | Result |
+|---|---|
+| Land surface of PV98 (no ocean) vs the exact solution of §3 | ≤ 0.15 % of the peak $\lvert\mathbf E_h\rvert$ |
+| Sea floor under a uniform 4 km ocean on PV98 vs the exact solution at 4 km | ≤ 0.35 % of the peak (1.4 % with three ocean rows) |
+| Sections: $\int\sigma\mathbf E\,dz$ vs the current maps of §5.8 | equal to $10^{-15}$ |
+| Coast: elements per skin depth doubled again (75 000 unknowns) | maps change by ≤ 0.2 % of the peak beyond 20 km of the coast; profiles by ≤ 1.5 %, except $E_{\rm north}$ on the sea floor within 5 km of the coast wall (≤ 0.01 V/km) |
+
+The one value that does not converge is the sea floor at the foot of the
+vertical coast wall. That corner is singular, like the shoreline in §5.4. In
+the element next to it, $E_{\rm north}$ changes from 0.85 to 0.71 V/km when
+the mesh is refined, against ≤ 0.03 V/km on the rest of the sea floor. Values
+quoted below are therefore taken at fixed distances from the coast.
+
+![Electric field at the sea floor and the ground surface](figures/fem_seafloor25d_maps.png)
+
+**Figure 5.11.** Horizontal electric field at the top of the solid earth (the
+sea floor under the ocean, the ground surface on land) under the 1000 km
+electrojet (orange), $I_0$ = 1 MA, $T$ = 300 s, coupled 2.5-D FEM. Colour:
+the largest field over a cycle (the semi-major axis of its polarization
+ellipse), on a log scale. Lines: its direction. (a) No coast (PV98). (b–d)
+Ocean (0.3 Ω m, 4 km) south of the white line, with the electrojet
+(b) 300 km offshore, (c) over the coast and (d) 300 km inland.
+
+![Sea-floor electric field across the coast](figures/fem_seafloor25d_profiles.png)
+
+**Figure 5.12.** The field of Figure 5.11 across the coast (shaded: ocean).
+(a–c) $\lvert E_{\rm east}\rvert$ on the electrojet's midplane ($y$ = 0) for
+the finite electrojet (black), the infinite electrojet of §5.4 with the same
+current (blue, 2-D FEM), and the finite electrojet without the coast (grey).
+(d–f) $\lvert E_{\rm north}\rvert$, the field across the coast, at the
+electrojet's east end ($y$ = 500 km). An infinite electrojet parallel to the
+coast has none.
+
+![Vertical sections through the coast](figures/fem_seafloor25d_sections.png)
+
+**Figure 5.13.** North–depth sections through the coast; rows: the
+electrojet 300 km offshore, over the coast and 300 km inland. (a, d, g)
+Re $J_{\rm east}$ on the midplane, where the return current flows. (b, e, h)
+Re $J_{\rm north}$ at the east end, where current crosses the coast. (c, f, i)
+Re $E_{\rm north}$ there. Colour scales are symmetric-logarithmic; depth is
+on a square-root scale. Black lines: the ocean; dashed: the PV98 interfaces
+at 20 and 50 km. Triangle: the electrojet's position (110 km up).
+
+**Results.**
+
+| Electrojet | Sea floor, $\lvert E_{\rm east}\rvert$ max on the midplane (V/km) | Same, infinite electrojet | Land, same | Same, infinite electrojet | Land at the end, $\lvert E_{\rm north}\rvert$ 2 / 10 / 50 km from the coast (V/km) | Same, no coast |
+|---|---|---|---|---|---|---|
+| no coast | – | – | 2.56 | 3.54 | – | – |
+| 300 km offshore | **0.16** | 0.20 | 0.27 | 0.26 | **1.12** / 0.78 / 0.56 | 0.44 / 0.43 / 0.40 |
+| over the coast | **0.50** | 0.67 | 1.44 | 2.07 | **0.59** / 0.43 / 0.42 | 0.01 / 0.05 / 0.24 |
+| 300 km inland | **0.08** | 0.19 | 2.58 | 3.52 | **1.24** / 0.87 / 0.66 | 0.44 / 0.44 / 0.47 |
+
+Sea-floor maxima exclude the 2 km next to the coast (see above).
+
+- **The ocean screens the sea floor.** With the electrojet 300 km offshore,
+  the sea floor beneath it sees 0.16 V/km, 16 times less than the ground
+  under the same electrojet without the ocean (2.56 V/km). That is the value
+  for a uniform 4 km ocean (0.163 V/km). Land 300 km from the electrojet sees
+  more (0.27 V/km) than the sea floor directly beneath it.
+- **The infinite electrojet overestimates.** On the sea floor its field
+  along the coast is 1.3 times the finite electrojet's with the electrojet
+  offshore or over the coast, and 2.3 times with it 300 km inland (0.19
+  against 0.08 V/km). There the finite electrojet's return current stays
+  on land (§5.8). On land it is 1.0–1.4 times larger.
+- **The coast amplifies the field across it, on land.** Near the
+  electrojet's ends current crosses the coastline (§5.8). In the ocean it
+  needs little field: $E_{\rm north}$ on the sea floor is at most
+  0.03 V/km. On entering resistive land it needs much more. Within 2 km of
+  the shore, $E_{\rm north}$ is 2.6–2.8 times its value without the coast
+  (electrojet offshore or inland), 1.8–2.0 times at 10 km and 1.4 times at
+  50 km. With the electrojet over the coast, its end sits on the coastline,
+  where $E_{\rm north}$ would otherwise vanish; the coast makes nearly all of
+  the 0.59 V/km there. An infinite electrojet parallel to the coast has no field
+  across it, so a 2-D model misses this entirely.
+- **In depth** (Figure 5.13), the return current flows in the ocean, in the
+  crust below it and in the 50 Ω m half-space; the resistive layer at
+  20–50 km carries little. At the electrojet's end, $J_{\rm north}$ passes
+  continuously through the coast wall while $E_{\rm north}$ jumps by the
+  333-fold contrast: the charge on the coastline at work.
+
+**Limits.** As for §5.8: a vertical coast wall, a flat sea floor, one period
+and one electrojet length. The field near the wall's foot is singular. A
+cable's voltage is the integral of the field along its route, which these
+maps provide but which is not computed here.
+
+## 5.10 Recommended next steps
 
 1. **Decide together** whether the coast results belong in the paper. They
    are the cleanest new statements FEM offers. For an infinite electrojet the
@@ -640,10 +765,9 @@ the electrojet. A coast at an angle to it, or a curved one, needs 3-D.
    comparison of the ocean-edge current with the transmission-line
    adjustment distance of Boteler et al. (2023). The coupled 2.5-D code takes
    any $\sigma(x,z)$, so this needs only a new conductivity model.
-3. **Seafloor and land electric fields.** The coupled solution holds the full
-   $\mathbf E$, including $E_x$, which jumps 333-fold at the coast. Maps of
-   the seafloor field would connect the return current to submarine-cable
-   voltages; this needs a field-at-depth output in `fem25d_coupled`.
+3. **Cable voltages.** Integrate the sea-floor and land fields of §5.9 along
+   real cable routes, including the landing at the coast, where the field
+   across the coast peaks on land.
 4. **Other periods and lengths** (60 and 3600 s; $L$ = 500–2000 km), and
    imaginary parts, for the coast cases.
 5. **Replace the Dirichlet box** by a dipole Robin condition, so the total
