@@ -291,6 +291,7 @@ class Coupled25DSolution:
     seafloor_hat: np.ndarray | None = None  # (n_k, 2, nx-1): E^ at the top of the solid earth [north, east]
     seafloor_depth: np.ndarray | None = None  # (nx-1,) its depth in each column
     E_sections: dict = field(default_factory=dict)  # east position -> E (3, nx-1, nz-1) [north, east, down]
+    E_depths: dict = field(default_factory=dict)  # depth -> (element row, E^ (n_k, 3, nx-1) [north, east, down])
 
     @property
     def xc(self) -> np.ndarray:
@@ -315,6 +316,28 @@ class Coupled25DSolution:
         Kn = self._series(self._at(Kh[:, 0], north), east, even=False)
         Ke = self._series(self._at(Kh[:, 1], north), east, even=True)
         return np.stack([Kn.T, Ke.T])
+
+    def stream_function(self, north: np.ndarray, east: np.ndarray, region: str = "all") -> np.ndarray:
+        """psi (A) of the depth-integrated current K of ``region``, with
+        K = (d psi / d east, -d psi / d north) [north, east] as in
+        electrojet_cim: shape (n_north, n_east), complex (Re psi for Re K).
+        Contours at equal steps carry equal current between them.
+
+        For k_y > 0, psi^ = K^_north / (i k_y): exact wherever div K = 0, and
+        continuous across a coast, where only the along-shore current jumps.
+        The k_y = 0 term (the current averaged along the period, O(L/period))
+        is -int K^_east dx / period, its constant chosen so that psi is odd in
+        x for a layered earth (half the step on each side)."""
+        north = np.atleast_1d(np.asarray(north, dtype=float))
+        east = np.atleast_1d(np.asarray(east, dtype=float))
+        Kh = self.K_hat[region]
+        k = self.ks[1:]
+        Kn = self._at(Kh[1:, 0], north)  # (n_k - 1, n_north)
+        psi = -2j * (np.cos(np.outer(east, k)) @ (Kn / k[:, None])) / self.period
+        cum = np.concatenate([[0.0], np.cumsum(Kh[0, 1] * np.diff(self.x))])  # at the mesh nodes
+        cum_n = np.interp(north, self.x, cum.real) + 1j * np.interp(north, self.x, cum.imag)
+        psi0 = (0.5 * cum[-1] - cum_n) / self.period
+        return (psi + psi0[None, :]).T
 
     def midplane_current(self, region: str = "all") -> tuple[np.ndarray, np.ndarray]:
         """K_east(x, y = 0) (A/m) at the element-column centres: the current
@@ -349,6 +372,28 @@ class Coupled25DSolution:
                 return E
         raise KeyError(f"no section at east = {east} m; pass sections=[...] to u_current_coupled")
 
+    def depth_slice(self, depth: float, north: np.ndarray, east: np.ndarray, current: bool = False) -> np.ndarray:
+        """E (V/m), or J = sigma E (A/m^2) with ``current``, on the map grid at
+        the centres of the element row that holds ``depth`` (see
+        :meth:`slice_depth`): shape (3, n_north, n_east) [north, east, down]."""
+        for d, (row, hat) in self.E_depths.items():
+            if np.isclose(d, depth, rtol=0, atol=1e-6):
+                if current:
+                    hat = hat * self.sigma[:, row][None, None, :]
+                En = self._series(self._at(hat[:, 0], north), east, even=False)
+                Ee = self._series(self._at(hat[:, 1], north), east, even=True)
+                Ed = self._series(self._at(hat[:, 2], north), east, even=False)
+                return np.stack([En.T, Ee.T, Ed.T])
+        raise KeyError(f"no slice at depth = {depth} m; pass depths=[...] to u_current_coupled")
+
+    def slice_depth(self, depth: float) -> float:
+        """The depth (m) at which :meth:`depth_slice` actually samples: the
+        centre of the element row holding ``depth``."""
+        for d, (row, _) in self.E_depths.items():
+            if np.isclose(d, depth, rtol=0, atol=1e-6):
+                return float(0.5 * (self.z[row] + self.z[row + 1]))
+        raise KeyError(f"no slice at depth = {depth} m; pass depths=[...] to u_current_coupled")
+
     def coast_current(self, east: np.ndarray) -> np.ndarray:
         """K_north (A/m) crossing the coast, as a function of ``east``: positive
         from the ocean onto land. Zero for an infinite electrojet."""
@@ -371,14 +416,17 @@ def u_current_coupled(
     te_only: bool = False,
     water=None,
     sections=(),
+    depths=(),
 ) -> Coupled25DSolution:
-    """The U-current over ``model`` (``LayeredModel`` or ``CoastModel``), one
+    """The U-current over ``model`` (``LayeredModel``, ``CoastModel`` or ``ShelfModel``), one
     coupled solve per k_y = 2 pi m / period up to ``k_max`` (default 7 / h).
 
     ``regions`` maps names to ``fn(x, z) -> bool`` at element centres; by
     default the ocean of a ``CoastModel``. ``water`` (same form; default the
     ocean) lies on the solid earth whose top carries the sea-floor field.
-    ``sections`` lists distances along the electrojet (m) at which to keep E."""
+    ``sections`` lists distances along the electrojet (m) at which to keep E;
+    ``depths`` lists depths (m) at which to keep E per wavenumber, for maps
+    (the element row holding each depth: an interface belongs to the row below)."""
     spec = spec or MeshSpec(R=1e8)
     k_max = 7.0 / h if k_max is None else k_max
     omega = 2.0 * np.pi / T
@@ -398,12 +446,20 @@ def u_current_coupled(
     S_hat = np.zeros((ks.size, 2, xc.size), dtype=complex)
     sections = [float(y) for y in sections]
     E_sec = {y: np.zeros((3, *sigma.shape), dtype=complex) for y in sections}
+    E_dep = {}
+    for d in (float(d) for d in depths):
+        if not 0.0 <= d < z[-1]:
+            raise ValueError(f"depth {d} m is not in the earth")
+        row = int(np.searchsorted(z, d, side="right") - 1)
+        E_dep[d] = (row, np.zeros((ks.size, 3, xc.size), dtype=complex))
 
     def reduce(m: int, E: np.ndarray, S: np.ndarray) -> None:
         for name, mask in masks.items():
             J = np.where(mask[None], sigma[None] * E[:2], 0.0)
             K_hat[name][m] = (J * hz[None]).sum(axis=2)
         S_hat[m] = S
+        for row, hat in E_dep.values():
+            hat[m] = E[:, :, row]
         for y, acc in E_sec.items():  # Fourier series: E_east even in y, E_north and E_down odd
             even = (1.0 if m == 0 else 2.0 * np.cos(ks[m] * y)) / period
             odd = 0.0 if m == 0 else 2j * np.sin(ks[m] * y) / period
@@ -448,4 +504,4 @@ def u_current_coupled(
             "max_residual": max(residuals) if residuals else 0.0}
     return Coupled25DSolution(model, float(T), I0, float(L), float(h), float(period), x, z, sigma, ks, K_hat,
                               te_only=te_only, n_unknowns=n_unknowns, info=info, seafloor_hat=S_hat,
-                              seafloor_depth=z[rows], E_sections=E_sec)
+                              seafloor_depth=z[rows], E_sections=E_sec, E_depths=E_dep)

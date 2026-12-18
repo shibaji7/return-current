@@ -10,6 +10,8 @@ Reference chain (each link uses code the next one does not):
    image kernel C(k) = tanh(kp)/k, so the complex image itself is implemented right.
 4. The CIM approximation is then measured against the exact layered-earth
    solution (full C(k)) for Pirjola & Viljanen's (1998) test case and others.
+5. The CIM equals the closed forms of Viljanen et al. (1999, Appendix), once two
+   misprinted signs are reversed; Biot-Savart shows which.
 """
 from __future__ import annotations
 
@@ -28,7 +30,11 @@ from electrojet_cim.fields import (
     return_current_across_midplane,
     u_current_solution,
 )
-from electrojet_cim.fukushima import StraightCurrentSegment, segment_bfield, u_current_bfield_free_space
+from electrojet_cim.fukushima import (
+    StraightCurrentSegment,
+    segment_bfield,
+    u_current_bfield_free_space,
+)
 from electrojet_cim.geometry import MU0, image_depth_horizontal, surface_impedance
 from electrojet_cim.spectral import (
     SpectralGrid,
@@ -248,3 +254,89 @@ def test_return_current_closes_in_loops() -> None:
     assert -0.5 < exact[0].real < -0.3  # 30-50 % of I0 returns within 250 km
     assert abs(exact[1].real - image[1].real) < 0.01
     assert abs(exact[1].real) < 0.15
+
+
+# --- 5. The closed forms of Viljanen, Pirjola & Amm (1999) -----------------------------
+#
+# Viljanen et al. (1999, Earth Planets Space 51, 933-945, Appendix, eqs A.1-A.3) give
+# the surface B and E of the same U-current directly, without the vector potential:
+# (A.2) for the line, (A.3) for the radial current equivalent to a downward field-aligned
+# current, and for each image h -> h + 2p with E (and B_z) changing sign. The two
+# printed equations (A.2b) for B_z and (A.3b) for B_y carry the wrong sign: Biot-Savart
+# (fukushima.py, no shared code) gives the opposite. With those two signs reversed the
+# closed forms are our CIM, term by term.
+
+QUEBEC = [(20000.0, 15e3), (200.0, 10e3), (1000.0, 125e3), (100.0, 200e3), (3.0, np.inf)]  # Boteler & Pirjola (1998)
+
+
+def _vpa_line(I, h, omega, x0, y0, y1, x, y, printed=False):
+    """(A.2): B_x, B_z and E_y at the surface of a line current along +y at height h."""
+    r1sq = (x - x0) ** 2 + h**2
+    ends = (y - y1) / np.sqrt(r1sq + (y - y1) ** 2) - (y - y0) / np.sqrt(r1sq + (y - y0) ** 2)
+    bx = -MU0 * I * h / (4 * np.pi * r1sq) * ends
+    bz = (-1.0 if printed else 1.0) * MU0 * I * (x - x0) / (4 * np.pi * r1sq) * ends
+    ey = 1j * omega * MU0 * I / (4 * np.pi) * np.log(
+        (-y + y0 + np.sqrt((x - x0) ** 2 + (y - y0) ** 2 + h**2))
+        / (-y + y1 + np.sqrt((x - x0) ** 2 + (y - y1) ** 2 + h**2))
+    )
+    return bx, bz, ey
+
+
+def _vpa_down(I, h, omega, x0, yc, x, y, printed=False):
+    """(A.3): B_x, B_y, E_x and E_y of the radial current equivalent to a downward FAC at (x0, yc)."""
+    r2sq = (x - x0) ** 2 + (y - yc) ** 2
+    big_r = np.sqrt(r2sq + h**2)
+    bx = MU0 * I * (y - yc) / (4 * np.pi * r2sq) * (-1 + h / big_r)
+    by = (1.0 if printed else -1.0) * MU0 * I * (x - x0) / (4 * np.pi * r2sq) * (-1 + h / big_r)
+    ex = 1j * omega * MU0 * I / (4 * np.pi) * (x - x0) / (big_r + h)
+    ey = 1j * omega * MU0 * I / (4 * np.pi) * (y - yc) / (big_r + h)
+    return bx, by, ex, ey
+
+
+def viljanen_1999_fields(I, h, p, omega, x0, y0, y1, x, y, printed=False):
+    """Surface (B, E) of the U-current from (A.2)-(A.3) and their images, summed as the paper says."""
+    hi = h + 2.0 * p
+    bx, bz, ey = _vpa_line(I, h, omega, x0, y0, y1, x, y, printed)
+    ibx, ibz, iey = _vpa_line(I, hi, omega, x0, y0, y1, x, y, printed)
+    bx, bz, ey = bx + ibx, bz - ibz, ey - iey
+    by = np.zeros_like(bx)
+    ex = np.zeros_like(ey)
+    for yc, sign in ((y0, 1.0), (y1, -1.0)):  # the upward FAC at y1: y0 -> y1, all signs change
+        for height, e_sign in ((h, 1.0), (hi, -1.0)):  # its image: h -> h + 2p, E changes sign
+            fbx, fby, fex, fey = _vpa_down(I, height, omega, x0, yc, x, y, printed)
+            bx, by = bx + sign * fbx, by + sign * fby
+            ex, ey = ex + sign * e_sign * fex, ey + sign * e_sign * fey
+    return np.stack([bx, by, bz]), np.stack([ex, ey])
+
+
+def test_two_signs_in_viljanen_1999_are_misprints() -> None:
+    """The primary fields of (A.2b) and (A.3b), checked against Biot-Savart at the surface."""
+    rng = np.random.default_rng(3)
+    x = rng.uniform(-800e3, 800e3, 200)
+    y = rng.uniform(-800e3, 800e3, 200)
+    z = np.zeros_like(x)
+    line = segment_bfield(StraightCurrentSegment(np.array([0.0, -0.5 * L, -H]), np.array([0.0, 0.5 * L, -H]), I0), x, y, z)
+    leg = segment_bfield(StraightCurrentSegment(np.array([0.0, -0.5 * L, -1e12]), np.array([0.0, -0.5 * L, -H]), I0), x, y, z)
+    for printed, should_match in ((False, True), (True, False)):
+        bx, bz, _ = _vpa_line(I0, H, OMEGA, 0.0, -0.5 * L, 0.5 * L, x, y, printed)
+        fbx, fby, _, _ = _vpa_down(I0, H, OMEGA, 0.0, -0.5 * L, x, y, printed)
+        assert rel_err(bx, line[0]) < 1e-10 and rel_err(fbx, leg[0]) < 1e-10  # the B_x signs agree
+        assert (rel_err(bz, line[2]) < 1e-10) is should_match
+        assert (rel_err(fby, leg[1]) < 1e-10) is should_match
+
+
+@pytest.mark.parametrize("earth", ["PV98", "Quebec"])
+def test_cim_equals_viljanen_1999_closed_forms(earth: str) -> None:
+    """Our vector-potential CIM is the corrected closed forms, for an electrojet off the origin."""
+    layers = PV98 if earth == "PV98" else QUEBEC
+    h, length, x0 = 100e3, 400e3, 100e3
+    p = p_of(layers)
+    rng = np.random.default_rng(11)
+    x = rng.uniform(-500e3, 700e3, 400)
+    y = rng.uniform(-800e3, 800e3, 400)
+    b_v, e_v = viljanen_1999_fields(I0, h, p, OMEGA, x0, -0.5 * length, 0.5 * length, x, y)
+    b_c, e_c = cim_surface_fields(I0, length, h, p, OMEGA, x - x0, y)
+    assert rel_err(b_v, b_c) < 1e-12
+    assert rel_err(e_v, e_c) < 1e-12
+    b_bad, _ = viljanen_1999_fields(I0, h, p, OMEGA, x0, -0.5 * length, 0.5 * length, x, y, printed=True)
+    assert rel_err(b_bad, b_c) > 0.1

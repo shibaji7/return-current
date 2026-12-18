@@ -284,14 +284,37 @@ def _two_map_figure(height_mm: float = 80.0):
     return fig, axes
 
 
-def _draw_u_current(ax, L_km: float) -> None:
-    """Electrojet footprint (line) and field-aligned current foot points (circles)."""
+def current_symbol(ax, x: float, y: float, out_of_page: bool, color: str = SOURCE_COLOR, size: float = 5.5,
+                   zorder: float = 5, clip_on: bool = True) -> None:
+    """A current normal to the page: a circled dot (out of the page) or a circled cross (into it)."""
+    common = dict(linestyle="none", zorder=zorder, clip_on=clip_on)
+    ax.plot([x], [y], marker="o", markersize=size, markerfacecolor=PALETTE["white"], markeredgecolor=color,
+            markeredgewidth=0.9, **common)
+    if out_of_page:
+        ax.plot([x], [y], marker="o", markersize=0.34 * size, color=color, markeredgewidth=0.0, **common)
+    else:
+        ax.plot([x], [y], marker="x", markersize=0.62 * size, color=color, markeredgewidth=0.9, **common)
+
+
+def direction_arrowhead(ax, x0: float, y0: float, dx: float, dy: float, color: str = SOURCE_COLOR,
+                        linewidth: float = 1.6, size: float = 10.0, zorder: float = 4.5) -> None:
+    """A filled arrowhead on a drawn line, pointing from (x0, y0) along (dx, dy) (data units)."""
+    ax.annotate(
+        "", xy=(x0 + dx, y0 + dy), xytext=(x0 - dx, y0 - dy), annotation_clip=False, zorder=zorder,
+        arrowprops=dict(arrowstyle="-|>,head_length=0.55,head_width=0.28", color=color, linewidth=linewidth,
+                        shrinkA=0.0, shrinkB=0.0, mutation_scale=size),
+    )
+
+
+def _draw_u_current(ax, L_km: float, arrow: bool = True) -> None:
+    """Electrojet footprint (line, arrow eastward along I0) and field-aligned current
+    foot points: a circled cross where the current flows down into the west end, a
+    circled dot where it flows up out of the east end (map view from above)."""
     ax.plot([-L_km / 2, L_km / 2], [0.0, 0.0], color=SOURCE_COLOR, linewidth=1.6, solid_capstyle="butt", zorder=4)
-    for yv in (-L_km / 2, L_km / 2):
-        ax.plot(
-            [yv], [0.0], marker="o", markersize=3.5, markerfacecolor=PALETTE["white"],
-            markeredgecolor=SOURCE_COLOR, markeredgewidth=1.0, linestyle="none", zorder=5,
-        )
+    if arrow:
+        direction_arrowhead(ax, 0.0, 0.0, 0.06 * L_km, 0.0)
+    current_symbol(ax, -L_km / 2, 0.0, out_of_page=False)
+    current_symbol(ax, L_km / 2, 0.0, out_of_page=True)
 
 
 # ---------------------------------------------------------------------------

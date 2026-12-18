@@ -113,6 +113,20 @@ def stream_function_spectrum(grid: SpectralGrid, psi_hat: np.ndarray) -> tuple[n
     return 1j * ky * psi_hat, -1j * kx * psi_hat
 
 
+def stream_function_hat(grid: SpectralGrid, jx_hat: np.ndarray, jy_hat: np.ndarray) -> np.ndarray:
+    """Inverse of :func:`stream_function_spectrum` for a divergence-free J:
+    psi^ = -i (k_y J^_x - k_x J^_y) / k^2, with psi^(0) = 0.
+
+    The uniform (k = 0) part of J, a periodic artefact of order 1/period^2,
+    has no periodic stream function and is dropped."""
+    kx, ky = grid.wavenumbers()
+    k2 = kx * kx + ky * ky
+    with np.errstate(divide="ignore", invalid="ignore"):
+        psi = -1j * (ky * jx_hat - kx * jy_hat) / k2
+    psi[0, 0] = 0.0
+    return psi
+
+
 def ring_current_spectrum(grid: SpectralGrid, I0: complex, radius: float) -> tuple[np.ndarray, np.ndarray]:
     """Circular line current I0 of given radius, flowing along +phi (anticlockwise seen in an x-y map).
 
@@ -277,6 +291,28 @@ class SpectralFields:
         X, Y = np.meshgrid(c, c)
         return X, Y, self._invert(self.k_integrated)
 
+    def stream_function_on_grid(self, which: str = "J") -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """(X, Y, psi) on the sorted grid, with J = (d_y psi, -d_x psi).
+
+        ``which`` = "J": the current density at this depth (psi in A/m);
+        "K": the depth-integrated earth current (psi in A). The TE current is
+        horizontal and divergence-free, so its streamlines (contours of psi)
+        are closed loops. The map from J to psi is real, so Re psi belongs to
+        Re J and Im psi to Im J."""
+        if which == "J":
+            if self.sigma is None:
+                raise ValueError("no conductivity at this depth")
+            jx, jy = self.sigma * self.e_hat
+        elif which == "K":
+            if self.k_integrated is None:
+                raise ValueError("depth-integrated current is only available for a layered earth")
+            jx, jy = self.k_integrated
+        else:
+            raise ValueError("which must be 'J' or 'K'")
+        c = self.grid.sorted_coords()
+        X, Y = np.meshgrid(c, c)
+        return X, Y, self._invert(stream_function_hat(self.grid, jx, jy))
+
     def at_points(self, x, y, which: str = "both"):
         """Fields at arbitrary (x, y) points by exact trigonometric (Fourier) interpolation.
 
@@ -310,6 +346,42 @@ class SpectralFields:
         return out[which]
 
 
+def sheet_fields_at_depths(grid: SpectralGrid, jx_hat: np.ndarray, jy_hat: np.ndarray, h: float, T: float,
+                           earth_layers: EarthLayers, depths):
+    """Exact layered-earth fields of a sheet current at several depths, one
+    :class:`SpectralFields` at a time (a generator: each holds about 80 MB at
+    n = 1024). The layer recursion is computed once; each depth then costs one
+    transfer function, so a depth profile or section is cheap."""
+    if not h > 0:
+        raise ValueError("source height h must be positive")
+    depths = [float(d) for d in depths]
+    if any(d < 0 for d in depths):
+        raise ValueError("depth must be >= 0 (fields above the surface are not implemented)")
+    omega = 2.0 * np.pi / T
+    kx, ky = grid.wavenumbers()
+    k = np.hypot(kx, ky)
+    tab = _layer_tables(k, earth_layers, omega)
+    c = tab.c_surface
+    decay = np.exp(-k * h)
+    g0 = 1.0 / (1.0 + k * c)
+    g1 = c * g0
+    e_surf = -1j * omega * MU0 * decay * g1 * np.stack([jx_hat, jy_hat])  # same order as before: bitwise results
+    k_integrated = e_surf * _depth_integral(tab)
+    for depth in depths:
+        j = layer_index(earth_layers, depth)
+        t, dt = _transfer(tab, j, depth)
+        e_hat = e_surf * t
+        de_hat = e_surf * dt
+        b_hat = np.stack(
+            [
+                -1j * de_hat[1] / omega,
+                1j * de_hat[0] / omega,
+                -(kx * e_hat[1] - ky * e_hat[0]) / omega,
+            ]
+        )
+        yield SpectralFields(grid, depth, e_hat, b_hat, 1.0 / earth_layers[j][0], k_integrated)
+
+
 def solve_sheet(
     grid: SpectralGrid,
     jx_hat: np.ndarray,
@@ -340,25 +412,7 @@ def solve_sheet(
     if kernel == "layered":
         if earth_layers is None:
             raise ValueError("kernel 'layered' needs earth_layers")
-        tab = _layer_tables(k, earth_layers, omega)
-        c = tab.c_surface
-        g0 = 1.0 / (1.0 + k * c)
-        g1 = c * g0
-        e_surf = -1j * omega * MU0 * decay * g1 * np.stack([jx_hat, jy_hat])
-        j = layer_index(earth_layers, depth)
-        t, dt = _transfer(tab, j, depth)
-        e_hat = e_surf * t
-        de_hat = e_surf * dt
-        b_hat = np.stack(
-            [
-                -1j * de_hat[1] / omega,
-                1j * de_hat[0] / omega,
-                -(kx * e_hat[1] - ky * e_hat[0]) / omega,
-            ]
-        )
-        sigma = 1.0 / earth_layers[j][0]
-        k_integrated = e_surf * _depth_integral(tab)
-        return SpectralFields(grid, depth, e_hat, b_hat, sigma, k_integrated)
+        return next(sheet_fields_at_depths(grid, jx_hat, jy_hat, h, T, earth_layers, [depth]))
 
     if depth != 0.0:
         raise ValueError(f"kernel {kernel!r} gives surface fields only")

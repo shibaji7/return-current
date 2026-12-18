@@ -82,6 +82,26 @@ def _radial(current: complex, yc: float, x, y, d):
     return a, b
 
 
+def equivalent_stream_function(I0: complex, L: float, x, y):
+    """Stream function psi (A) of the Fukushima-equivalent horizontal system, J = (d_y psi, -d_x psi).
+
+    The radial current converging into A = (0, -L/2) and diverging from B =
+    (0, L/2) is the 2-D flow from a source at B to a sink at A, so
+
+        psi = (I0 / 2 pi) Arg[(zeta - zeta_B) / (zeta - zeta_A)],   zeta = x + i y.
+
+    Its contours are circular arcs through A and B: the current returns from B
+    to A through the ionosphere, westward, on both sides. The principal Arg has
+    its cut exactly on the segment AB, where psi jumps by -I0 from x < 0 to
+    x > 0: that jump is the line current I0 along +y. psi = 0 on the y axis
+    beyond the ends and tends to 0 far away.
+    """
+    zeta = np.asarray(x, dtype=float) + 1j * np.asarray(y, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):  # A and B themselves are singular
+        ratio = (zeta - 0.5j * L) / (zeta + 0.5j * L)
+    return I0 / (2.0 * np.pi) * np.angle(ratio)
+
+
 def equivalent_system_free_space(I0: complex, L: float, h: float, x, y, z):
     """Free-space B of the Fukushima-equivalent horizontal system (no earth).
 

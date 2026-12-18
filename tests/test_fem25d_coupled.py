@@ -23,6 +23,7 @@ COAST = MeshSpec(R=1e8, h_prof=25e3)  # 4 elements per skin depth: the ocean has
 SEA = MeshSpec(R=1e8, h_prof=25e3, n_skin=8.0)  # six rows in the ocean, as the sea-floor field needs
 FAST = dict(k_max=5e-5, period=512 * 20e3)  # with the exact solution on SpectralGrid(n=512, dx=20e3)
 SECTIONS = (0.0, 300e3)
+DEPTHS = (0.0, 30e3, 80e3)
 OCEAN_LAYERS = [(0.3, 4e3), (100.0, 16e3), (2000.0, 30e3), (50.0, np.inf)]
 
 
@@ -40,7 +41,8 @@ def _exact_E(exact, ix, iy):
 
 @pytest.fixture(scope="module")
 def layered():
-    sol = u_current_coupled(LayeredModel(pv98_earth()), T, I0, L, H, spec=COARSE, sections=SECTIONS, **FAST)
+    sol = u_current_coupled(LayeredModel(pv98_earth()), T, I0, L, H, spec=COARSE, sections=SECTIONS, depths=DEPTHS,
+                            **FAST)
     return sol, u_current_solution(I0 + 0j, L, H, T, PV98_LAYERS, grid=SpectralGrid(n=512, dx=20e3))
 
 
@@ -218,3 +220,47 @@ def test_coast_current_needs_a_coast():
         sol.coast_current(np.zeros(1))
     with pytest.raises(ValueError, match="positive"):
         solve_wavenumber(sol.x, sol.z, sol.sigma, 2 * np.pi / T, 0.0, I0, L, H)
+
+
+def test_depth_slices_are_the_section_rows(layered):
+    """A depth slice at y is the row of the section at y that holds that depth; J = sigma E."""
+    sol, _ = layered
+    for d in DEPTHS:
+        (row, _), zc = sol.E_depths[d], sol.slice_depth(d)
+        assert sol.z[row] <= d < sol.z[row + 1] and sol.z[row] < zc < sol.z[row + 1]
+        for y in SECTIONS:
+            E = sol.depth_slice(d, sol.xc, [y])[:, :, 0]
+            assert np.max(np.abs(E - sol.section(y)[:, :, row])) < 1e-12 * np.max(np.abs(E))
+            J = sol.depth_slice(d, sol.xc, [y], current=True)[:, :, 0]
+            np.testing.assert_allclose(J, sol.sigma[:, row] * E, rtol=1e-13, atol=0)
+    with pytest.raises(KeyError, match="no slice"):
+        sol.depth_slice(1.0, sol.xc, [0.0])
+    with pytest.raises(ValueError, match="not in the earth"):
+        u_current_coupled(LayeredModel(pv98_earth()), T, I0, L, H, spec=COARSE, k_max=1e-6, depths=[-5.0])
+
+
+def test_depth_slice_matches_exact_solution(layered):
+    """Horizontal E on a map at depth, against the exact solution at the slice's sampling depth."""
+    sol, _ = layered
+    for d in (30e3, 80e3):
+        exact = u_current_solution(I0 + 0j, L, H, T, PV98_LAYERS, depth=sol.slice_depth(d),
+                                   grid=SpectralGrid(n=512, dx=20e3))
+        north, east, ix, iy = _on_map(exact)
+        E_ex, E_fem = _exact_E(exact, ix, iy), sol.depth_slice(d, north, east)[:2]
+        for part in (np.real, np.imag):
+            assert np.max(np.abs(part(E_fem) - part(E_ex))) < 0.02 * np.max(np.abs(E_ex))
+
+
+def test_stream_function_matches_exact_solution(layered):
+    """psi of K against the exact solution's. The reference repeats the
+    electrojet along x as well, which removes the uniform current I0 L / P^2
+    (east) from its psi: the two differ by exactly I0 L x / P^2."""
+    sol, exact = layered
+    period = FAST["period"]
+    X, Y, psi = exact.stream_function_on_grid("K")
+    ix = np.flatnonzero((np.abs(X[0]) <= 800e3) & (np.round(X[0] / 100e3) == X[0] / 100e3))
+    iy = np.flatnonzero((np.abs(Y[:, 0]) <= 1500e3) & (np.round(Y[:, 0] / 100e3) == Y[:, 0] / 100e3))
+    north, east = X[0, ix], Y[iy, 0]
+    psi_ex = psi[iy][:, ix].T + (I0 * L / period**2 * north)[:, None]
+    psi_fem = sol.stream_function(north, east)
+    assert np.max(np.abs(psi_fem - psi_ex)) < 0.005 * np.max(np.abs(psi_ex))

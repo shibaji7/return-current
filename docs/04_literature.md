@@ -36,6 +36,13 @@ length. *Annales Geophysicae*, 16, 1434-1444.
 - "The real and imaginary parts of the complex skin depth correspond to the central depths of the in-phase and out-of-phase currents" (p. 1439). In 1-D we show this is exact ([§1.6](01_plane_wave_theory.md#16-result-3-the-currents-centroid-is-the-cim-image-depth)).
 - Validation case: $L$ = 1000 km, $h$ = 110 km, 1 MA, $T$ = 300 s, three-layer earth, $p = 57 - 42i$ km.
 
+**Viljanen, A., Pirjola, R., & Amm, O. (1999).** Magnetotelluric source effect
+due to 3D ionospheric current systems using the complex image method for 1D
+conductivity structures. *Earth, Planets and Space*, 51, 933-945.
+- The Appendix (eqs. A.1-A.3) gives the surface $B$ and $E$ of PV98's U-current in closed form, without the vector potential, for an electrojet from $(x_0, y_0)$ to $(x_0, y_1)$. Each image follows from $h \to h + 2p$ with a sign change.
+- Two signs are misprinted: $B_z$ in (A.2b) and $B_y$ in (A.3b). With them reversed the formulas equal our CIM to $10^{-12}$ ([§3.3](03_electrojet_cim_status.md#33-implementation)).
+- The body builds 3-D ionospheric systems (a westward travelling surge, a Harang discontinuity, an omega band and a giant pulsation) from such elements on a 50 km grid.
+
 **Boteler, D. H. (1990).** Electromagnetic induction in the earth due to
 stationary and moving sources. *Pure and Applied Geophysics*, 134(4),
 511-526; erratum 135(1), 165 (1991).

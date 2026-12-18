@@ -8,6 +8,8 @@ private/
 scratch/
 # Generated figures and tables (regenerate with `make figures`).
 outputs/
+# External data downloaded by the scripts (e.g. NOAA ETOPO1 bathymetry).
+data/
 # Local agent / editor settings.
 .claude/
 .vscode/

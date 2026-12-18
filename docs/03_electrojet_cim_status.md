@@ -12,6 +12,15 @@ at a fixed depth**. We expect large horizontal loops beneath and beyond the
 electrojet, a spatial mirror of the ionospheric current, rather than a
 vertical return.
 
+**The field-aligned currents are in every model here.** They are not dropped.
+By Fukushima's theorem (§3.2) the FACs and the line current give the same
+fields below the ionosphere as an equivalent horizontal system: the line plus
+radial currents converging into its west end and diverging from its east end.
+Every solver in this note (CIM, exact, FEM) uses that equivalent source, and
+§3.4 checks that the CIM and the exact solution agree on it. The equivalent
+current closes horizontally in the ionosphere, on circular arcs through the
+two ends (§6.0).
+
 ## 3.2 Method
 
 **Fukushima (1976).** Take a uniform-conductance ionosphere fed by straight,
@@ -69,6 +78,23 @@ Both routes use PV98's coordinates: $x$ north, $y$ east, $z$ down, earth surface
 
 The CIM gives surface fields only.
 
+**The same fields in closed form.** Viljanen, Pirjola & Amm (1999, *Earth
+Planets Space* 51, 933–945, Appendix, eqs. A.1–A.3) write these surface fields
+directly, without $\mathbf A$:
+
+- (A.2): $B_x$, $B_z$ and $E_y$ of the line;
+- (A.3): $B_x$, $B_y$, $E_x$ and $E_y$ of the radial current that stands in for
+  a downward FAC; the upward FAC follows by moving it to the other end and
+  changing every sign;
+- each image follows from $h \to h + 2p$, with the signs of $E$ and of the
+  line's $B_z$ reversed.
+
+Our code equals these formulas, term by term, to $10^{-12}$ of the peak. Two
+printed signs are wrong: $B_z$ in (A.2b) and $B_y$ in (A.3b) must be reversed.
+Biot–Savart for the line and for a vertical current, from independent code,
+shows which. With those two signs reversed, this is the more convenient form
+for the paper.
+
 **Exact reference** (`electrojet_cim/spectral.py`; no shared code). A divergence-free horizontal sheet current excites only the TE mode of a layered earth. With the 2-D Fourier transform over $(x,y)$ and $k=|\mathbf k|$:
 
 ```math
@@ -87,7 +113,7 @@ It is sampled on a 1024 × 1024 grid with 20 km spacing (20 480 km period) and i
 
 **The CIM as an approximation.** The complex image is exactly what this formula gives when $C(k)$ is replaced by $\tanh(kp)/k$. That kernel equals $p$ at $k=0$, and its reflection coefficient is $-e^{-2kp}$. The CIM error is therefore the difference between $\tanh(kp)/k$ and the true $C(k)$ over the wavenumbers $k \lesssim 1/h$ that the source excites.
 
-## 3.4 Validation (`tests/test_equivalence.py`, 30 tests)
+## 3.4 Validation (`tests/test_equivalence.py`, 31 tests)
 
 | Check | Result |
 |---|---|
@@ -97,6 +123,7 @@ It is sampled on a 1024 × 1024 grid with 20 km spacing (20 480 km period) and i
 | $C(0)$ vs. plane-wave $p$; depth transfer at $k=0$ vs. the stage-1 two-layer $E(z)$; $\int\sigma t\,dz = 1/Z$ (Ampère) | to $10^{-10}$ |
 | PV98 image depth | $p = 56.8 - 42.1i$ km (PV98: $57-42i$ km) |
 | **CIM vs. exact**, PV98 case, profiles at $y$ = 100 and 500 km | largest deviation 1.3 % of the peak ($B$), 1.6 % ($E$) |
+| Closed forms of Viljanen et al. (1999, Appendix), electrojet off the origin, PV98 and Québec earths | equal to $10^{-12}$ once the two misprinted signs are reversed. As printed, $B_z$ and $B_y$ come out reversed; Biot–Savart confirms the correction |
 | Broken images (Re $p$ only; $p=0$; image at $h+p$) | all fail, with deviations above 6 %, so the comparison is not vacuous |
 | Long electrojet: $L$ = 10 000 → 40 000 km vs. the infinite-line CIM | deviation falls as $1/L$ (0.8 % at 40 000 km). The end currents have long-range $1/\rho$ fields |
 | Earth current at 10 km depth | horizontal; finite-difference divergence < 2 % of its parts |
@@ -105,23 +132,24 @@ It is sampled on a 1024 × 1024 grid with 20 km spacing (20 480 km period) and i
 
 **Figure 3.1.** Surface $B_x, B_y, B_z, E_x, E_y$ (real parts top, imaginary parts bottom) along $x$ at $y$ = 100 km, for PV98's case: $L$ = 1000 km, $h$ = 110 km, $I_0$ = 1 MA, $T$ = 300 s; three-layer earth. Solid: exact layered-earth solution. Dashed: CIM. Compare PV98 Fig. 3. The same plot at the end of the electrojet ($y$ = 500 km, where $B_y$ and $E_x$ become large) is [`figures/ej_pv1998_profiles_y500km.png`](figures/ej_pv1998_profiles_y500km.png).
 
-**How good is the CIM?** The table gives the largest deviation along the two profiles, as a % of the peak, for $B$ / $E$.
+**How good is the CIM?** The table gives the largest deviation along the two profiles, as a % of the peak, for $B$ / $E$. `scripts/cim_accuracy_table.py` prints it.
 
 | Earth | 60 s | 300 s | 3600 s |
 |---|---|---|---|
 | PV98 three-layer | 1.3 / 2.3 | 1.3 / 1.6 | 1.8 / 2.1 |
 | Uniform 100 Ω m | 0.6 / 1.1 | 1.7 / 2.3 | 3.1 / 3.8 |
 | Uniform 1000 Ω m | 2.3 / 2.9 | 3.1 / 3.7 | 1.8 / 3.1 |
+| Québec five-layer (Boteler & Pirjola 1998) | 2.7 / 3.5 | 1.8 / 2.0 | 0.7 / 0.9 |
 | Case B (3000 over 10 Ω m) | 0.6 / 0.7 | 0.1 / 0.2 | 0.2 / 0.3 |
 | **Case A (10 Ω m, 10 km over 3000 Ω m)** | 0.6 / 3.7 | **7.4 / 15** | **15 / 19** |
 
-The CIM holds to a few percent except for a thin conductor over a resistor at long periods. There $C(k)$ varies strongly over $k\lesssim 1/h$: the resistive substratum's $\Gamma \approx k$ once $k$ exceeds its $\sqrt{\omega\mu_0\sigma}$. This is a known limitation of the plane-wave image depth, and it matters for coastal and sedimentary settings.
+The CIM holds to a few percent except for a thin conductor over a resistor at long periods. That includes the Québec earth, whose 15 km crust of 20 000 Ω m lies over a 3 Ω m base at 350 km depth. There $C(k)$ varies strongly over $k\lesssim 1/h$: the resistive substratum's $\Gamma \approx k$ once $k$ exceeds its $\sqrt{\omega\mu_0\sigma}$. This is a known limitation of the plane-wave image depth, and it matters for coastal and sedimentary settings.
 
 ## 3.5 Result: where the electrojet's return current flows
 
 ![Earth current at 10 km depth](figures/ej_ground_current_pattern.png)
 
-**Figure 3.2.** Induced current density at 10 km depth (top layer, 100 Ω m) under the PV98 U-current: (a) Re $\mathbf J$, (b) Im $\mathbf J$. Colour shows magnitude and arrows show direction. The red line is the electrojet and the circles mark the field-aligned-current foot points, both projected onto the ground. Exact solution, $T$ = 300 s.
+**Figure 3.2.** Induced current density at 10 km depth (top layer, 100 Ω m) under the PV98 U-current: (a) Re $\mathbf J$, (b) Im $\mathbf J$. Colour shows magnitude and arrows show direction. The red line is the electrojet; its arrowhead gives the current's direction (east). The circled cross and circled dot mark where the field-aligned current flows down into its west end and up out of its east end. All are projected onto the ground. Exact solution, $T$ = 300 s.
 
 Under the eastward electrojet the earth current flows **west**. It continues past both ends, then turns north and south and comes back east at distances of 700–1000 km. It forms two large horizontal loops, one either side of the electrojet. This is the picture proposed for the paper: a horizontal mirror of the ionospheric U-current, with no vertical return.
 

@@ -57,6 +57,16 @@ from different depths add up to exactly $H_0$.
    crosses the coastline near the electrojet's ends. The same model maps the
    electric field at the sea floor, which the ocean screens 16-fold, and finds
    the field across the coast 2.6-2.8 times larger on land near the shore.
+6. [**How deep does the induced current go?**](06_depth_structure.md): two
+   exact results. A finite source decays faster than it turns, so a reversed
+   current carries at most $e^{-\pi}$ = 4.3 % of the surface current in a
+   uniform earth (4.7 % in PV98). And no net current crosses a plane across
+   the electrojet at any depth: the return beneath it is balanced at the same
+   depth by the side loops. Maps and sections with depth in skin depths.
+7. [**Continental shelf, and the CIM at a coast**](07_shelf_and_cim.md): the
+   2.5-D FEM with a 200 m shelf and a slope to the 4 km ocean, a sweep of
+   shelf width, a test of the local (1-D) CIM against the FEM at the coast,
+   and the real US Atlantic margin by a thin-sheet model on NOAA bathymetry.
 
 ## Decisions so far
 

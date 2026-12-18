@@ -54,7 +54,7 @@ from make_fem_coast_figures import (  # noqa: E402
     save_checked,
 )
 
-from electrojet_cim.plotting import GROUND_CMAP, SOURCE_COLOR, _draw_u_current, _map_axes  # noqa: E402
+from electrojet_cim.plotting import GROUND_CMAP, SOURCE_COLOR, _draw_u_current, _map_axes, current_symbol  # noqa: E402
 from induction_fem.fem2d import CoastModel, LayeredModel, MeshSpec, solve_line_current  # noqa: E402
 from induction_fem.fem25d_coupled import line_seafloor, u_current_coupled  # noqa: E402
 from induction_fem.reference import LineSource  # noqa: E402
@@ -314,7 +314,7 @@ def fig_sections(data: dict):
             ax.plot([-SECTION_X / 1e3, xc / 1e3, xc / 1e3], [4.0, 4.0, 0.0], color=PALETTE["ink"], linewidth=0.6)
             for zi in (20.0, 50.0):
                 ax.axhline(zi, color=PALETTE["ink_secondary"], linewidth=0.4, linestyle="--")
-            ax.plot([0.0], [0.0], marker="v", markersize=5, color=SOURCE_COLOR, clip_on=False, zorder=6)
+            current_symbol(ax, 0.0, 0.0, out_of_page=True, clip_on=False, zorder=6)  # eastward electrojet: north right, depth down
             _sqrt_depth(ax)
             ax.set_xlim(-SECTION_X / 1e3, SECTION_X / 1e3)
             ax.xaxis.set_major_locator(FixedLocator([-600, -300, 0, 300, 600]))

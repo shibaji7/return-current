@@ -110,6 +110,92 @@ class CoastModel:
         return out
 
 
+@dataclass(frozen=True)
+class ShelfModel:
+    """A coast with a continental shelf: sea water of resistivity ``ocean_rho``
+    for y < ``coast_y``, its depth set by ``steps``, a tuple of
+    (distance offshore where the step starts (m), water depth (m)) increasing
+    in both. The first step starts at the coastline. Each step's water replaces
+    the top of the first earth layer, so deeper structure is laterally uniform.
+
+    The slope is a staircase, so every interface lies on a mesh line and the
+    element integrals stay exact. ``CoastModel`` is the one-step case."""
+
+    earth: LayeredEarth
+    steps: tuple[tuple[float, float], ...]
+    ocean_rho: float = 0.3
+    coast_y: float = 0.0
+
+    def __post_init__(self) -> None:
+        starts = [float(a) for a, _ in self.steps]
+        depths = [float(d) for _, d in self.steps]
+        if not self.steps or starts[0] != 0.0:
+            raise ValueError("the first step must start at the coastline (distance 0)")
+        if any(b <= a for a, b in zip(starts[:-1], starts[1:])) or any(b <= a for a, b in zip(depths[:-1], depths[1:])):
+            raise ValueError("step distances and water depths must both increase")
+        if depths[0] <= 0:
+            raise ValueError("water depths must be positive")
+        if self.earth.n_layers > 1 and depths[-1] >= self.earth.interfaces[0]:
+            raise ValueError("the ocean must be shallower than the first interface")
+
+    def water_depth(self, y: np.ndarray) -> np.ndarray:
+        """Water depth (m) at ``y``; 0 on land."""
+        y = np.asarray(y, dtype=float)
+        off = self.coast_y - y
+        depth = np.zeros(y.shape)
+        for start, d in self.steps:
+            depth = np.where(off > start, d, depth)
+        return depth
+
+    def ocean_mask(self, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+        return (z >= 0) & (z < self.water_depth(y))
+
+    def sigma(self, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+        base = self.earth.sigma_at(z) * np.ones_like(y)
+        return np.where(self.ocean_mask(y, z), 1.0 / self.ocean_rho, base)
+
+    @property
+    def z_lines(self) -> list[float]:
+        return [float(d) for _, d in self.steps] + list(self.earth.interfaces)
+
+    @property
+    def y_lines(self) -> list[float]:
+        """The coastline first (``Coupled25DSolution.coast_current`` uses it), then the step edges."""
+        return [self.coast_y - float(a) for a, _ in self.steps]
+
+    @property
+    def z_caps(self) -> list[tuple[float, float, float]]:
+        """At least two element rows in the shallowest water."""
+        d0 = float(self.steps[0][1])
+        return [(0.0, d0, 0.5 * d0)]
+
+    def surface_materials(self) -> list[float]:
+        return [float(self.earth.sigma[0]), 1.0 / self.ocean_rho]
+
+    def interface_sigmas(self) -> list[tuple[float, float, float]]:
+        s = self.earth.sigma
+        out = [(float(d), 1.0 / self.ocean_rho, float(s[0])) for _, d in self.steps]
+        out += [(float(zi), float(s[j]), float(s[j + 1])) for j, zi in enumerate(self.earth.interfaces)]
+        return out
+
+
+def shelf_steps(d_shelf: float = 200.0, width: float = 100e3, slope_width: float = 50e3, d_ocean: float = 4e3,
+                n_steps: int = 4) -> tuple[tuple[float, float], ...]:
+    """Steps for :class:`ShelfModel`: a flat shelf ``d_shelf`` deep and ``width``
+    wide, a slope of ``n_steps`` equal steps over ``slope_width`` at the mid-depths
+    of equal depth intervals, then the deep ocean. ``width = 0`` gives a slope
+    from the coastline; ``slope_width = 0`` a vertical shelf edge."""
+    out = [(0.0, d_shelf)] if width > 0 else []
+    if slope_width > 0 and n_steps > 0:
+        edges = np.linspace(d_shelf, d_ocean, n_steps + 1)
+        for i in range(n_steps):
+            out.append((width + i * slope_width / n_steps, float(0.5 * (edges[i] + edges[i + 1]))))
+        out.append((width + slope_width, d_ocean))
+    else:
+        out.append((width, d_ocean))
+    return tuple(out)
+
+
 # ------------------------------------------------------------------ graded axes
 def graded_axis(
     lo: float,
@@ -190,7 +276,8 @@ def build_mesh(model, T: float, src: LineSource, spec: MeshSpec | None = None) -
     z_feat = [(-src.h, h_src), (0.0, h_surf)]
     for zi, s_above, s_below in model.interface_sigmas():
         z_feat.append((zi, min(_skin(T, s_above), _skin(T, s_below)) / spec.n_skin))
-    z = graded_axis(-spec.R, spec.R, [-src.h, 0.0, *model.z_lines], z_feat, spec.growth)
+    z = graded_axis(-spec.R, spec.R, [-src.h, 0.0, *model.z_lines], z_feat, spec.growth,
+                    caps=getattr(model, "z_caps", []))
     # y: source, coast, profile region
     y_feat = [(src.y0, min(h_src, spec.h_prof))]
     for yc in model.y_lines:

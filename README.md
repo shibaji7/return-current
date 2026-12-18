@@ -17,16 +17,17 @@ equations, figures and results.
 |---|---|---|
 | `src/return_current/` | Two-layer plane-wave model: fields, current density, closed-form totals, figures | yes |
 | `src/return_current/configs/*.toml` | Constants, the Case A/B/C parameters, figure and style settings | yes |
-| `src/electrojet_cim/` | Finite electrojet with field-aligned currents (Pirjola & Viljanen 1998): complex image method and an exact 2-D Fourier layered-earth reference | yes |
-| `src/induction_fem/` | 1-D (P1/P2) and 2-D (Q1, E-polarization) finite elements: layered earths and an ocean-continent coast; 2.5-D finite electrojet over a layered earth, and over a straight coast (coupled TE–TM), with sea-floor electric fields; feasibility study in `docs/05` | yes |
+| `src/electrojet_cim/` | Finite electrojet with field-aligned currents (Pirjola & Viljanen 1998): complex image method, an exact 2-D Fourier layered-earth reference, the current's depth structure (`depth.py`), local 1-D approximations at a coast (`local.py`), a thin-sheet model of the sea on real bathymetry (`thin_sheet.py`, `bathymetry.py`) and 3-D illustration helpers (`illustrate.py`) | yes |
+| `src/induction_fem/` | 1-D (P1/P2) and 2-D (Q1, E-polarization) finite elements: layered earths and an ocean-continent coast; 2.5-D finite electrojet over a layered earth, and over a straight coast or a continental shelf (coupled TE–TM), with sea-floor electric fields and depth slices; feasibility study in `docs/05`, shelf in `docs/07` | yes |
 | `scripts/` | `make_all_figures.py` (CLI), `make_a4_proof.py`, `verify_checks.py`, electrojet scripts | yes |
 | `tests/` | Acceptance criteria and physics cross-checks (`pytest`) | yes |
 | `docs/` | Shareable Markdown (equations render on GitHub) and figure copies | yes |
 | `outputs/` | Generated figures (PNG 300 dpi + vector PDF) and CSV tables | no (regenerate) |
+| `data/` | External data the scripts download (NOAA ETOPO1 bathymetry) | no (re-downloaded) |
 | `private/` | Papers (PDF), meeting notes, handoff specs, the original prototype | **no, never** |
 | `scratch/` | Throwaway work and superseded outputs | no |
 
-`private/`, `scratch/`, `outputs/` and `.claude/` are git-ignored. Copyrighted
+`private/`, `scratch/`, `outputs/`, `data/` and `.claude/` are git-ignored. Copyrighted
 papers and internal notes must stay in `private/`.
 
 ## Setup
@@ -108,7 +109,9 @@ Rebuilt from Pirjola & Viljanen (1998) and validated. See
 * `tests/test_equivalence.py` checks Fukushima's theorem against the true
   U-current geometry. It also checks the image implementation against the
   Fourier image kernel, and the CIM against the exact solution (1-2 % for
-  PV98's case). Deliberately broken images must fail.
+  PV98's case) and against the closed forms of Viljanen et al. (1999).
+  Deliberately broken images must fail. `scripts/cim_accuracy_table.py`
+  prints the CIM's accuracy for six earths and three periods.
 
 Figures: `make electrojet-figures`.
 

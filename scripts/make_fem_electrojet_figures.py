@@ -43,6 +43,8 @@ from electrojet_cim.plotting import (  # noqa: E402
     _draw_u_current,
     _ground_map,
     _map_axes,
+    SOURCE_COLOR,
+    current_symbol,
 )
 from induction_fem.fem2d import LayeredModel, MeshSpec, solve_line_current  # noqa: E402
 from induction_fem.fem25d import u_current_map  # noqa: E402
@@ -186,7 +188,7 @@ def fig_cross_section(data: dict):
             ax.axhline(zi / 1e3, color=PALETTE["ink_secondary"], linewidth=0.5)
         ax.axhline(10.0, color=PALETTE["ink"], linewidth=0.7, linestyle=(0, (1, 1.5)))
         ax.axhline(p.real / 1e3, color=PALETTE["ink"], linewidth=0.8, linestyle=(0, (4, 2)))
-        ax.plot([0.0], [0.0], marker="v", markersize=5, color=PALETTE["ink"], clip_on=False, zorder=5)
+        current_symbol(ax, 0.0, 0.0, out_of_page=True, color=SOURCE_COLOR, clip_on=False)  # electrojet, toward the reader
         ax.xaxis.set_major_locator(MultipleLocator(500.0))
         ax.set_xlabel(ACROSS_LABEL)
         ax.set_title(rf"{name} $J$ along the electrojet, $T$ = {T_MAIN:.0f} s", pad=8)

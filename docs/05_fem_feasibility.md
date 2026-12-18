@@ -1,6 +1,6 @@
 # 5. Finite-element modelling: a feasibility study
 
-[← 4. Literature](04_literature.md) · [Contents](README.md)
+[← 4. Literature](04_literature.md) · [Contents](README.md) · [6. Depth structure →](06_depth_structure.md)
 
 **Question.** Can finite elements (FEM) in 1-D and 2-D tell us where the
 return current of an ionospheric electrojet flows, beyond what the plane-wave
@@ -452,8 +452,9 @@ its length.
 **Figure 5.7.** Infinite electrojet (2-D FEM), PV98, $T$ = 300 s: (a) Re $J$
 and (b) Im $J$ along the electrojet, in the vertical plane across it. Negative
 values flow opposite to the electrojet. The dotted line marks 10 km, the depth
-of Figures 3.2 and 5.5. The dashed line marks Re $p$ = 57 km. The mesh is
-bisected twice for smooth shading.
+of Figures 3.2 and 5.5. The dashed line marks Re $p$ = 57 km. ⊙: the
+electrojet, its current flowing toward the reader. The mesh is bisected twice
+for smooth shading.
 
 ![Return current: infinite versus finite electrojet](figures/fem_ej_return_current.png)
 
@@ -570,7 +571,8 @@ converge more slowly: the field is singular there, like $B_z$ in §5.4.
 ![Depth-integrated current over a coast](figures/fem_coast25d_maps.png)
 
 **Figure 5.9.** Depth-integrated earth current, Re $\mathbf K$, under the
-1000 km electrojet (orange; circles mark the field-aligned currents),
+1000 km electrojet (orange, flowing east as the arrowhead shows; ⊗ and ⊙
+mark the field-aligned currents flowing down and up),
 $T$ = 300 s, coupled 2.5-D FEM. (a) No coast (PV98). (b–d) Ocean
 (0.3 Ω m, 4 km) south of the white line, with the electrojet (b) 300 km
 offshore, (c) over the coast and (d) 300 km inland. The colour scale is
@@ -685,7 +687,7 @@ quoted below are therefore taken at fixed distances from the coast.
 
 **Figure 5.11.** Horizontal electric field at the top of the solid earth (the
 sea floor under the ocean, the ground surface on land) under the 1000 km
-electrojet (orange), $I_0$ = 1 MA, $T$ = 300 s, coupled 2.5-D FEM. Colour:
+electrojet (orange, flowing east), $I_0$ = 1 MA, $T$ = 300 s, coupled 2.5-D FEM. Colour:
 the largest field over a cycle (the semi-major axis of its polarization
 ellipse), on a log scale. Lines: its direction. (a) No coast (PV98). (b–d)
 Ocean (0.3 Ω m, 4 km) south of the white line, with the electrojet
@@ -709,7 +711,8 @@ Re $J_{\rm east}$ on the midplane, where the return current flows. (b, e, h)
 Re $J_{\rm north}$ at the east end, where current crosses the coast. (c, f, i)
 Re $E_{\rm north}$ there. Colour scales are symmetric-logarithmic; depth is
 on a square-root scale. Black lines: the ocean; dashed: the PV98 interfaces
-at 20 and 50 km. Triangle: the electrojet's position (110 km up).
+at 20 and 50 km. ⊙: the electrojet's position (110 km up), its current
+flowing toward the reader.
 
 **Results.**
 
@@ -763,8 +766,9 @@ maps provide but which is not computed here.
    and current crosses the coast near the ends (§5.8).
 2. **Realistic coast:** a continental-shelf profile, sediments, and a
    comparison of the ocean-edge current with the transmission-line
-   adjustment distance of Boteler et al. (2023). The coupled 2.5-D code takes
-   any $\sigma(x,z)$, so this needs only a new conductivity model.
+   adjustment distance of Boteler et al. (2023). *The shelf, and the
+   adjustment distance for its columns, are now in [§7](07_shelf_and_cim.md);
+   sediments are not yet modelled.*
 3. **Cable voltages.** Integrate the sea-floor and land fields of §5.9 along
    real cable routes, including the landing at the coast, where the field
    across the coast peaks on land.

@@ -27,7 +27,16 @@ See ``docs/05_fem_feasibility.md``.
 """
 
 from .fem1d import FEM1DSolution, layered_mesh, observed_orders, refine, solve_te1d
-from .fem2d import CoastModel, FEM2DSolution, LayeredModel, MeshSpec, build_mesh, solve_line_current
+from .fem2d import (
+    CoastModel,
+    FEM2DSolution,
+    LayeredModel,
+    MeshSpec,
+    ShelfModel,
+    build_mesh,
+    shelf_steps,
+    solve_line_current,
+)
 from .fem25d import FEM25DMap, u_current_map, u_current_stream_function_hat
 from .fem25d_coupled import Coupled25DSolution, u_current_coupled
 from .reference import (
@@ -47,6 +56,8 @@ from .reference import (
 __all__ = [
     "MU0",
     "CoastModel",
+    "ShelfModel",
+    "shelf_steps",
     "Coupled25DSolution",
     "FEM1DSolution",
     "FEM25DMap",

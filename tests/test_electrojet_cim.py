@@ -100,3 +100,38 @@ def test_figures_are_legible_in_print(name: str, tmp_path: Path, monkeypatch: py
     for png in returned:
         assert png.suffix == ".png" and png.exists() and png.stat().st_size > 0
         assert png.with_suffix(".pdf").exists()
+
+
+def test_current_direction_symbols_follow_the_right_hand_rule() -> None:
+    """PV98 axes: x north, y east, z down (right-handed). Out of the page is
+    right x up. Map view (east right, north up): up out of the page, so the
+    downward field-aligned current at the west end is a circled cross and the
+    upward one at the east end a circled dot. North-depth section (north
+    right, depth down): east out of the page, so the eastward electrojet is a
+    circled dot."""
+    north, east, down = np.eye(3)
+    assert np.allclose(np.cross(north, east), down)  # right-handed
+    out_map = np.cross(east, north)
+    assert np.dot(down, out_map) < 0 and np.dot(-down, out_map) > 0
+    out_section = np.cross(north, -down)
+    assert np.allclose(out_section, east)
+
+
+def test_u_current_marks_direction_and_field_aligned_currents() -> None:
+    import matplotlib.pyplot as plt
+    from matplotlib.text import Annotation
+
+    from electrojet_cim.plotting import _draw_u_current
+
+    fig, ax = plt.subplots()
+    try:
+        _draw_u_current(ax, 1000.0)
+        arrows = [c for c in ax.get_children() if isinstance(c, Annotation)]
+        assert len(arrows) == 1
+        (x_tip, _), (x_tail, _) = arrows[0].xy, arrows[0].xyann
+        assert x_tip > x_tail  # eastward, along I0
+        markers = [(ln.get_marker(), float(ln.get_xdata()[0])) for ln in ax.get_lines() if ln.get_marker() != "None"]
+        assert ("x", -500.0) in markers  # into the page (down) at the west end
+        assert ("o", 500.0) in markers and sum(m == ("o", 500.0) for m in markers) == 2  # circled dot at the east end
+    finally:
+        plt.close(fig)
